@@ -8,7 +8,7 @@
 > - Pages are built from the component kit, `templates/components/ui.html` (every component at `/dev/components`), in one of five layouts, branded by `brand.toml` (`cargo offrails brand`); generated and snippet pages use the kit. `BASE=… cargo offrails prove` screenshots and checks every page and writes `docs/proof/PROOF.md` ([views](../guides/views.md#components), [testing](../guides/testing.md#proof-cargo-offrails-prove)).
 > - After generating, the app's code is the app's: agents read it, adapt it and own it, as if they had written it. The guides stay the spec for *why*.
 >
-> Read [Using it](#using-it) to make an app, [Choosing parts](#choosing-parts) to pick parts, [Other modes](#other-modes) for inertia/spa/api.
+> Read [Using it](#using-it) to make an app, [Choosing parts](#choosing-parts) to pick parts, [Other modes](#other-modes) for `api`.
 
 ## Using it
 
@@ -81,12 +81,9 @@ When the human wants to see what a part is before deciding, point them at **<htt
 
 ## Other modes
 
-The template is `FRONTEND_MODE: htmx`. For the others, `new --mode <mode>` generates the htmx template (whose kernel, `/dev`, tests and CI every mode shares), keeps the header at `htmx`, and logs the requested mode; then convert:
+The template is `FRONTEND_MODE: htmx`. For `api`, `new --mode api` generates the htmx template (whose kernel, `/dev`, tests and CI both modes share), keeps the header at `htmx`, and logs the requested mode; then convert:
 
 - **`api`**: follow [new](../generators/new.md#other-modes) `api`: remove `templates/home/`, `templates/shared/`, `assets/`, the Tailwind lines of `bin/setup`, `bin/dev` and the `Dockerfile`, and `tests/app/theme_test.rs`; replace `controllers/home.rs` with `root.rs` (`GET /` as a JSON index) and make every error JSON outside `/dev` ([api](../guides/api.md)). Set `FRONTEND_MODE: api` and `API: rest` once `cargo nextest run` is green.
-- **`inertia`** / **`spa`**: add `web/` per [frontend-inertia](../guides/frontend-inertia.md) or [frontend-react](../guides/frontend-react.md) / [frontend-svelte](../guides/frontend-svelte.md), replace the page templates with pages, then set the header.
-
-Full templates for these modes are not shipped yet (0.7.1).
 
 ## Windows
 

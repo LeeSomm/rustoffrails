@@ -117,7 +117,13 @@ d=$(make_app version); echo "0.5.0" > "$d/.offrails/VERSION"
 expect "FRAMEWORK line vs .offrails/VERSION" "$d" 1 "says FRAMEWORK 0.6.0, but .offrails/VERSION is 0.5.0"
 
 d=$(make_app islands); sed 's/ISLANDS:        no/ISLANDS:        yes/' "$d/AGENTS.md" > "$d/a" && mv "$d/a" "$d/AGENTS.md"
-expect "ISLANDS: yes without UI_LIBRARY or web/" "$d" 1 "needs UI_LIBRARY: react | svelte" "needs a web/ directory"
+expect "ISLANDS: yes without UI_LIBRARY or web/" "$d" 1 "needs UI_LIBRARY: svelte" "needs a web/ directory"
+
+d=$(make_app inertia); sed 's/FRONTEND_MODE:  htmx/FRONTEND_MODE:  inertia/' "$d/AGENTS.md" > "$d/a" && mv "$d/a" "$d/AGENTS.md"
+expect "a mode this fork dropped fails" "$d" 1 "expected htmx | api"
+
+d=$(make_app graphql); sed 's/^ISLANDS: .*/&\nAPI:            graphql/' "$d/AGENTS.md" > "$d/a" && mv "$d/a" "$d/AGENTS.md"
+expect "API: graphql fails" "$d" 1 "expected none | rest"
 
 d=$(make_app ac); echo "- [ ] AC-notes-4: Notes can be searched" >> "$d/product/features/notes.md"
 expect "an uncited criterion fails (ticked or not)" "$d" 1 "AC-notes-4 (product/features/notes.md) is not cited by any test"

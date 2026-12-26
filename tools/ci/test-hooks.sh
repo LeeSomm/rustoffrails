@@ -42,7 +42,6 @@ printf "\"script-src 'self' 'unsafe-inline'\"\n" > "$APP/src/kernel/h.rs";    ch
 printf '<p>{{ body|safe }}</p>\n' > "$APP/templates/books/a.html";            check 2 check-conventions.sh "$(j templates/books/a.html)" "Askama |safe is flagged"
 printf '<button onclick="x()">x</button>\n' > "$APP/templates/books/b.html";  check 2 check-conventions.sh "$(j templates/books/b.html)" "inline on* handler is flagged"
 printf '<p>{{ book.title }}</p>\n' > "$APP/templates/books/ok.html";          check 0 check-conventions.sh "$(j templates/books/ok.html)" "a clean template passes"
-printf 'x = <div dangerouslySetInnerHTML={{__html: h}} />\n' > "$APP/web/src/A.tsx"; check 2 check-conventions.sh "$(j web/src/A.tsx)" "dangerouslySetInnerHTML is flagged"
 printf '{@html body}\n' > "$APP/web/src/A.svelte";                            check 2 check-conventions.sh "$(j web/src/A.svelte)" "Svelte {@html} is flagged"
 printf 'tokio::time::sleep(d).await;\n' > "$APP/tests/app/x_test.rs";         check 2 check-conventions.sh "$(j tests/app/x_test.rs)" "sleep in tests is flagged"
 

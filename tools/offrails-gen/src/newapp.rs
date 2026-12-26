@@ -21,8 +21,6 @@ pub const TAGLINE_TOKEN: &str = "A new Rust off Rails app";
 pub const DESCRIPTION_TOKEN: &str = "A new Rust off Rails app.";
 /// The home page's sentence: replaced by the pitch's sentence too.
 pub const HOME_TOKEN: &str = "A new Rust off Rails app, generated from the framework template.";
-/// blueprints/AGENTS.md's one mode-dependent phrase (the Vite URL of the TS modes).
-const TS_ONLY_TOKEN: &str = "{{TS modes only: \", or :5173 via Vite\"; htmx: nothing}}";
 
 /// Top-level framework paths that never go into an app's `.offrails/` (generators/new.md step 1).
 /// hooks/fingerprint.sh compares by content with the same list.
@@ -384,11 +382,9 @@ pub fn run(fw: &Path, o: &NewOptions) -> Result<()> {
     validate_title(&o.title)?;
     let pitch = o.pitch.as_deref().map(validate_pitch).transpose()?;
     match o.mode.as_str() {
-        "htmx" | "api" | "inertia" | "spa" => {}
+        "htmx" | "api" => {}
         m => {
-            return Err(Fail::usage(format!(
-                "--mode {m}: expected htmx | inertia | spa | api"
-            )));
+            return Err(Fail::usage(format!("--mode {m}: expected htmx | api")));
         }
     }
     match o.prod_db.as_str() {
@@ -481,7 +477,7 @@ pub fn run(fw: &Path, o: &NewOptions) -> Result<()> {
         ("FRONTEND_MODE", "htmx".into()),
         (
             "UI_LIBRARY",
-            "none   (none = no JS UI: htmx without islands, or api)".into(),
+            "none   (svelte with ISLANDS: yes, else none)".into(),
         ),
         ("ISLANDS", "no".into()),
         (
@@ -510,8 +506,6 @@ pub fn run(fw: &Path, o: &NewOptions) -> Result<()> {
             return Err(Fail::new(format!("blueprints/AGENTS.md has no {k}: line")));
         }
     }
-    // htmx (what `new` writes) has no Vite dev server; the TS modes' conversion adds the phrase.
-    agents = agents.replace(TS_ONLY_TOKEN, "");
     util::write_text(&app.join("AGENTS.md"), &agents)?;
     let product = util::read_text(&fw.join("blueprints").join("product-README.md"))?
         .replace("{{App Name}}", &o.title)
@@ -778,11 +772,6 @@ mod tests {
         assert!(brand.contains(&format!("tagline = \"{TAGLINE_TOKEN}\"")));
         let views = include_str!("../../../template/app/src/views/mod.rs");
         assert!(views.contains(DESCRIPTION_TOKEN));
-        let agents = include_str!("../../../blueprints/AGENTS.md");
-        assert!(
-            agents.contains(TS_ONLY_TOKEN),
-            "blueprints/AGENTS.md's TS phrase changed: update TS_ONLY_TOKEN"
-        );
     }
 
     #[test]

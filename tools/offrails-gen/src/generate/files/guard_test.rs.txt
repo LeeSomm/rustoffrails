@@ -8,7 +8,7 @@
 use std::{fs, path::Path};
 
 /// Where request handlers live. Missing directories are skipped.
-const HANDLER_DIRS: &[&str] = &["src/controllers", "src/channels", "src/graphql", "src/api"];
+const HANDLER_DIRS: &[&str] = &["src/controllers", "src/channels", "src/api"];
 
 /// (pattern, what to do instead)
 const FORBIDDEN: &[(&str, &str)] = &[

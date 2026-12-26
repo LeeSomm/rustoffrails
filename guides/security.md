@@ -18,7 +18,7 @@ You must **never weaken** any of these without **both** a `docs/decisions.md` en
 1. **CSP**: the strict policy in [the header matrix](#the-header-matrix). No `unsafe-inline`, no `unsafe-eval`, no wildcard sources, no inline `<script>` or `on*=` handlers.
 2. **Security headers** on every response class, verified by `tests/app/headers_test.rs`.
 3. **CSRF and Origin checks**, including the WebSocket handshake. Safe methods never change state.
-4. **Escaping**: Askama autoescape, React and Svelte text rendering. Raw HTML only from ammonia-sanitized helpers.
+4. **Escaping**: Askama autoescape, Svelte text rendering. Raw HTML only from ammonia-sanitized helpers.
 5. **Authorization on every route and every socket join and push**: `RequireUser` (or stronger) plus a policy or an owner-scoped query.
 6. **Tenant scoping** on every query in multi-tenant apps, with the isolation suite ([test-standards](test-standards.md) §4).
 7. **Rate limits** on login, sign-up, password reset, magic links, API tokens, anything that sends email or costs money, and socket frames.
@@ -94,12 +94,7 @@ By response class (all verified by `tests/app/headers_test.rs`, in development a
 - `Secure` and `__Host-` cookies work on `http://localhost` (a secure context), so the production cookie path is testable locally.
 - The Permissions-Policy above logs no console warnings.
 
-**Development adjustments**, for `inertia` and `spa` only (`APP_ENV=development`; islands build with `vite build --watch` and keep the production CSP, [frontend-htmx](frontend-htmx.md#islands)):
-- add `http://localhost:5173` to `script-src`, `style-src` and `connect-src`;
-- add `ws://localhost:5173` to `connect-src`;
-- add `'unsafe-inline'` to `style-src`.
-
-The React refresh preamble is a same-origin file, `/dev/vite-preamble.js` ([frontend-inertia](frontend-inertia.md)), so it needs no nonce. SvelteKit SPA's boot script is allowed by **sha256 hash** ([frontend-svelte](frontend-svelte.md)). Production never gets `unsafe-inline` or `unsafe-eval`.
+**Development uses the production CSP.** Islands build with `vite build --watch`, never the Vite dev server ([why](frontend-htmx.md#islands)), so nothing is loosened. The app's CSP never contains `unsafe-inline` or `unsafe-eval`, in any environment (the development-only API reference page has a CSP of its own, [api](api.md#openapi-api-rest)).
 
 The kernel pages (`/admin/jobs`, `/dev/*`) are covered by the same CSP. They use vendored htmx with `allowEval: false` and no inline scripts. The mailbox's HTML-body route sets its own, stricter headers ([mailers](mailers.md)).
 
@@ -125,9 +120,9 @@ Rails 8 `rate_limit to: 10, within: 3.minutes` equivalent:
 ## XSS
 
 - Askama autoescapes. `|safe` is allowed **only** on output of `views::helpers::markdown()` (ammonia-sanitized).
-- React escapes. `dangerouslySetInnerHTML` is allowed only with server-sanitized HTML from the same helper, delivered in a field named `*_html`.
+- Svelte escapes. `{@html}` is allowed only with server-sanitized HTML from the same helper, delivered in a field named `*_html`.
 - Never build HTML with `format!` in Rust.
-- Inline scripts and `on*=` attributes are blocked by CSP. Use `static/app.js` or React.
+- Inline scripts and `on*=` attributes are blocked by CSP. Use `static/app.js` or an island.
 
 ## Injection
 
@@ -414,7 +409,7 @@ Every app gets these on day one ([new](../generators/new.md)). They run in CI on
 | Dependencies | `cargo deny check` (cargo-deny 0.20) | `deny.toml` | RustSec advisories and yanked crates; unmaintained crates; non-permissive licenses; **banned crates** (the "Banned" list in [stack](../stack.md), generated into `[bans]`); git or non-crates.io sources |
 | Secrets | `gitleaks` (8.30) over **all git history** | `.gitleaks.toml` | any secret in any commit |
 | Dynamic scan | **OWASP ZAP baseline** (`ghcr.io/zaproxy/zaproxy:stable`) against the production Docker image | `.zap/rules.tsv` | any WARN not triaged in the rules file |
-| JS dependencies | `pnpm audit --prod` (TS modes) | — | high or critical advisories |
+| JS dependencies | `pnpm audit --prod` (islands) | — | high or critical advisories |
 | Updates | Dependabot, weekly and grouped | `.github/dependabot.yml` | — (opens PRs; CI gates them) |
 
 The reference `deny.toml` (verified with cargo-deny 0.20.2: `advisories ok, bans ok, licenses ok, sources ok`):

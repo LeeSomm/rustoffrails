@@ -95,7 +95,7 @@ Build responses that set cookies with `AppendHeaders([(SET_COOKIE, …), (SET_CO
 |-----------|----------|
 | `Ctx` | Layout context, including `current_user: Option<User>` and `dev_mailbox: bool` (below). Rejection: `AppError` (DB errors only) |
 | `CurrentUser(Option<User>)` | Never rejects (DB errors aside) |
-| `RequireUser(User)` | `AppError::Unauthorized`, which `error.rs` maps per flavor: htmx → `HX-Redirect: /session/new`; HTML/inertia → 303 to `/session/new`; `/api` → 401 JSON |
+| `RequireUser(User)` | `AppError::Unauthorized`, which `error.rs` maps per flavor: htmx → `HX-Redirect: /session/new`; HTML → 303 to `/session/new`; `/api` → 401 JSON |
 | `CurrentSession(session::Model)` | For logout. `Unauthorized` if logged out |
 | `UserAgent(Option<String>)` | For the sessions table |
 | `RequireAdmin(User)` | Only if roles exist: `Unauthorized` if logged out, `Forbidden` if not admin. `AdminAccess` uses it |
@@ -130,7 +130,7 @@ Validate `SignupParams { email, password }`. Then, in **one transaction**, creat
 2. **The job creates the token** (`password_reset::issue(db, user_id, now)`, 15-minute expiry), renders `mailers::passwords::reset` and calls `state.mailer.deliver` directly. `MAX_ATTEMPTS = 5`; if the user no longer exists, it returns `Outcome::Cancel`.
    - Why not `deliver_later_until(&txn, email, expires_at)`? That would put the rendered email, reset link included, into job args, where anyone who can open `/admin/jobs` could read it and take over the account ([security](security.md#checklist): "job args carry no secrets"). Issuing the token at send time also means the 15 minutes start when the email actually leaves.
 3. The link is `{APP_URL}/passwords/{token}/edit`. `edit` checks `password_reset::find_valid(db, token, now)` (unexpired, by digest). An invalid or used link redirects to `/passwords/new` with "That password reset link is invalid or has expired."
-4. `POST /passwords/{token}` (htmx) / `PATCH` (inertia): `password_reset::consume`. Validate the new password first (422 with the form; the link keeps working). Then, in one transaction: set the digest, delete **all** of that user's resets (single use), sessions (log out everywhere) **and API tokens** (`api_tokens` when the app has an API: a bearer token minted by whoever took the account over must die with the password, [api](api.md#authentication-api-tokens)). Finally start a fresh session and redirect to `/`. The same three deletes run on a password **change** (`account.rs`).
+4. `POST /passwords/{token}`: `password_reset::consume`. Validate the new password first (422 with the form; the link keeps working). Then, in one transaction: set the digest, delete **all** of that user's resets (single use), sessions (log out everywhere) **and API tokens** (`api_tokens` when the app has an API: a bearer token minted by whoever took the account over must die with the password, [api](api.md#authentication-api-tokens)). Finally start a fresh session and redirect to `/`. The same three deletes run on a password **change** (`account.rs`).
 
 <a id="magic-link-variants-magic-link-magic-link-invite"></a>
 
@@ -140,14 +140,14 @@ Phoenix 1.8's default. There are no passwords to leak, reuse or reset. Every rul
 
 ### Flow
 
-| Step | `htmx` | `inertia` | `spa` |
-|------|--------|-----------|---------|
-| Email form | `GET /session/new` (email only) | same | (SPA route) |
-| Request a link | `POST /login_links {email}` → 303 `/login_links/sent` | same | `POST /api/login_links` → 202 |
-| "Check your email" | `GET /login_links/sent` | same | (SPA route) |
-| Confirm page | `GET /login_links/{token}` | same | (SPA route reading the token) |
-| Log in | `POST /login_links/{token}` | same | `POST /api/login_links/{token}` |
-| Log out | `POST /session/delete` | `DELETE /session` | `DELETE /api/session` |
+| Step | Route |
+|------|-------|
+| Email form | `GET /session/new` (email only) |
+| Request a link | `POST /login_links {email}` → 303 `/login_links/sent` |
+| "Check your email" | `GET /login_links/sent` |
+| Confirm page | `GET /login_links/{token}` |
+| Log in | `POST /login_links/{token}` |
+| Log out | `POST /session/delete` |
 
 1. **Request** (`login_links::create`):
    - Normalize the email, then apply the rate limits: per IP + action, and per email (`format!("login_links#create:{email}")`), each 10 per 3 minutes; plus a **daily cap per address**, 20 emails a day (`format!("emails/day:{email}")`, `Duration::from_secs(86_400)`), shared with password reset requests. The per-IP limit doesn't stop a flood from many IPs, and 10 per 3 minutes alone is still 4,800 emails a day to one inbox. Over any of these, send nothing and re-render the form with **429** and "Try again later." like login (with `Retry-After`). That reveals nothing about the address: any address, registered or not, hits the same limits.
@@ -201,8 +201,8 @@ Phoenix's "You are running the local mail adapter" notice. In development, every
 
 > You're running locally, so emails aren't sent — they land in your local mailbox. **Open the mailbox →**
 
-- **Condition:** `config.is_development() && state.mailer.is_local()`, computed once into `Ctx.dev_mailbox` (htmx), or a `dev_mailbox: bool` shared prop (inertia) / `GET /api/session` field (spa). Never true in production or in tests (memory mailer).
-- **htmx:** `templates/shared/_dev_mailbox_hint.html`, guarded by `{% if ctx.dev_mailbox %}`. The link has `hx-boost="false"` because the mailbox is a kernel page with its own stylesheet, and a boosted swap would render it unstyled. **inertia/spa:** a `DevMailboxHint` component fed by that flag.
+- **Condition:** `config.is_development() && state.mailer.is_local()`, computed once into `Ctx.dev_mailbox`. Never true in production or in tests (memory mailer).
+- **htmx:** `templates/shared/_dev_mailbox_hint.html`, guarded by `{% if ctx.dev_mailbox %}`. The link has `hx-boost="false"` because the mailbox is a kernel page with its own stylesheet, and a boosted swap would render it unstyled.
 - **Where:**
   - log in;
   - sign up;
@@ -214,15 +214,15 @@ Phoenix's "You are running the local mail adapter" notice. In development, every
 
 ## Routes (password variants)
 
-| Purpose | `htmx` | `inertia` | `spa` (`/api`) |
-|---------|--------|-----------|------------------|
-| Login form | `GET /session/new` | `GET /session/new` | (SPA route) |
-| Log in | `POST /session` | `POST /session` | `POST /api/session` |
-| Log out | `POST /session/delete` | `DELETE /session` | `DELETE /api/session` |
-| Current user | (in `Ctx`) | (shared prop) | `GET /api/session` |
-| Sign up (open sign-up) | `GET /registration/new`, `POST /registration` | same | `POST /api/registration` |
-| Forgot password | `GET /passwords/new`, `POST /passwords` | same | `POST /api/passwords` |
-| Reset | `GET /passwords/{token}/edit`, `POST /passwords/{token}` | `GET …/edit`, `PATCH /passwords/{token}` | `PATCH /api/passwords/{token}` |
+| Purpose | Route |
+|---------|-------|
+| Login form | `GET /session/new` |
+| Log in | `POST /session` |
+| Log out | `POST /session/delete` |
+| Current user | (in `Ctx`) |
+| Sign up (open sign-up) | `GET /registration/new`, `POST /registration` |
+| Forgot password | `GET /passwords/new`, `POST /passwords` |
+| Reset | `GET /passwords/{token}/edit`, `POST /passwords/{token}` |
 
 In `ROUTES`, every auth route is `Access::Public` except log-out (`Access::User`).
 

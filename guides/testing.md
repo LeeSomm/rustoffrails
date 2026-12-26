@@ -23,7 +23,7 @@ Tests are how the agent proves the spec. Every acceptance criterion in `product/
 | `perform_enqueued_jobs` / `Oban.Testing` | `app.drain_jobs().await`, `app.assert_enqueued::<W>(…)`, `app.perform_job(w)` ([jobs](jobs.md#testing-obantesting-equivalents)) |
 | `sign_in_as(user)` | `app.login_as(&user).await` |
 | System tests (Capybara) | Optional Playwright, against `app serve` with a seeded SQLite DB |
-| Jest for JS | Vitest + Testing Library (inertia/spa) |
+| Jest for JS | Vitest + Testing Library (islands) |
 
 ## Layout: one test binary
 
@@ -75,7 +75,6 @@ impl TestApp {
     pub fn cookie(&self, name: &str) -> Option<String>;
     pub fn set_cookie(&self, name: &str, value: &str);   // e.g. replay an old session token
     pub fn logout_locally(&self);                        // drop every cookie (a fresh browser)
-    pub async fn inertia_get(&self, path: &str) -> TestResponse;   // inertia: X-Inertia + version headers
     pub async fn login_as(&self, user: &User);           // session::start + stores the cookie; call again to switch users
     pub async fn drain_jobs(&self) -> Drained;           // run all due jobs through the real kernel path until none are due
     pub async fn drain_queue(&self, queue: &str) -> Drained;
@@ -100,7 +99,6 @@ impl TestResponse {
     pub fn location(&self) -> Option<&str>;
     pub fn set_cookies(&self) -> Vec<String>;               // every Set-Cookie line, to assert flags
     pub fn json<T: DeserializeOwned>(&self) -> T;
-    pub fn inertia_page(&self) -> serde_json::Value;         // {component, props, url, version}
 }
 ```
 
@@ -215,17 +213,17 @@ async fn logged_in_user_can_add_a_book() {
 - Unit tests next to code: `validate()` edge cases, policies (`can_edit` truth tables), pure helpers.
 - **No sleeping.** Jobs: `drain_jobs`. Runtime/background behavior: `wait_until("what", async || { … })` (support.rs: `pub async fn wait_until(what: &str, f: impl AsyncFn() -> bool)`; an async closure can borrow the test's locals, which `|| async {}` can't; polls every 20ms, 10s deadline). The plugin hook flags `sleep(` in tests. Time-dependent logic: pass `now: DateTimeUtc` into the model fn instead of calling `Utc::now()` deep inside, and pass a fixed time in tests.
 
-## Frontend tests (inertia / spa)
+## Frontend tests (islands)
 
 - Vitest + Testing Library for components with logic (forms, conditional rendering). Don't snapshot-test markup.
 - Props come from the generated `web/src/types/*` types, so type-correct fixtures stay in sync with Rust.
-- Setup (in `vite.config.ts`): `test: { environment: "jsdom", setupFiles: ["src/test-setup.ts"], include: ["src/**/*.test.{ts,tsx}"] }`. Import `describe`/`it`/`expect`/`vi` from `vitest` explicitly (no globals). Because globals are off, `src/test-setup.ts` must register Testing Library's cleanup itself, or renders leak between tests ("Found multiple elements"): `import "@testing-library/jest-dom/vitest"; import { cleanup } from "@testing-library/react"; import { afterEach } from "vitest"; afterEach(cleanup);`. The `include` keeps Vitest out of `e2e/`.
-- Tests live next to the component (`Layout.test.tsx`), never under `web/src/pages/` (Inertia's page glob would pick them up).
-- Mock at the boundary: `vi.mock("@inertiajs/react", …)` for `usePage`, or `api()` in `spa` mode. Never mock `fetch`.
-- Playwright E2E for the critical flows ([test-standards](test-standards.md) §2: required in `inertia`/`spa`). Add it with `pnpm add -D @playwright/test`, then `pnpm exec playwright install --with-deps chromium`.
+- The setup is in [frontend-svelte](frontend-svelte.md#setup). Import `describe`/`it`/`expect`/`vi` from `vitest` explicitly (no globals); `svelteTesting()` cleans the DOM between tests. Its `include` keeps Vitest out of `e2e/`.
+- Tests live next to the island (`Editor.svelte.test.ts`).
+- Mock at the boundary: the module that calls `/api` (`web/src/lib/api.ts`). Never mock `fetch`.
+- Playwright E2E for the critical flows ([test-standards](test-standards.md) §2). Add it with `pnpm add -D @playwright/test`, then `pnpm exec playwright install --with-deps chromium`.
   - `web/playwright.config.ts`'s `webServer` builds the frontend and serves the real app on a throwaway SQLite file. Delete the file, then `db migrate` and `serve`, with `APP_ENV=test` and its own `PORT`/`APP_URL`. Don't use `db reset`, which refuses outside development.
   - Set `retries: 0`. Specs live in `web/e2e/`, and each one fails on any console error.
-  - The config and verified spec are in [frontend-inertia](frontend-inertia.md#testing-in-inertia-mode).
+  - Verified values: `testDir: "e2e"`; `webServer` runs `pnpm build && cd .. && rm -f storage/e2e.sqlite3* && cargo run --quiet -- db migrate && cargo run --quiet -- serve` with `APP_ENV=test`, `PORT=3200`, `APP_URL=http://localhost:3200`, `DATABASE_URL=sqlite://storage/e2e.sqlite3?mode=rwc`, and waits for `/up`. Add `"e2e": "playwright test"` to the scripts, and list `playwright.config.ts` and `e2e` in `tsconfig.node.json`'s `include`.
 
 ## Build speed
 
@@ -319,7 +317,7 @@ jobs:
       - run: bin/setup-tailwind                 # verify builds static/app.css (git-ignored; the theme guard reads it)
       - name: fmt, CSS, clippy, one test build, then SQLite and Postgres at once
         run: cargo offrails verify --fast
-      # ---- inertia / react / ISLANDS: yes only (the suites above exported the ts-rs types) ----
+      # ---- ISLANDS: yes only (the suites above exported the ts-rs types) ----
       - run: git diff --exit-code web/src/types   # generated types must be committed and current
       - uses: pnpm/action-setup@v6
         with: { package_json_file: web/package.json }        # reads "packageManager"
@@ -327,10 +325,10 @@ jobs:
         with: { node-version: 24, cache: pnpm, cache-dependency-path: web/pnpm-lock.yaml }
       - run: pnpm --dir web install --frozen-lockfile
       - run: pnpm --dir web exec biome ci .
-      - run: pnpm --dir web typecheck                        # React: tsc -b; Svelte: svelte-check (never tsc --noEmit)
+      - run: pnpm --dir web typecheck                        # svelte-check (tsc skips .svelte files)
       - run: pnpm --dir web test --run
       - run: pnpm --dir web build
-      - run: pnpm --dir web exec playwright install --with-deps chromium   # E2E (inertia/spa)
+      - run: pnpm --dir web exec playwright install --with-deps chromium   # E2E
       - run: pnpm --dir web e2e                              # webServer: builds web/, serves the app on :3200
 
   security:                     # security.md#automated-enforcement
@@ -371,7 +369,7 @@ jobs:
         run: docker logs app | tail -50
 ```
 
-The security and Docker jobs are actionlint-clean. TS modes add `pnpm --dir web audit --prod` to the frontend job. Run ZAP locally against `app serve` with `APP_ENV=production` and `APP_URL=http://host.containers.internal:$PORT`, which Podman gives every container (Docker: `host.docker.internal`, with `--add-host=host.docker.internal:host-gateway`). Verified: 0 FAIL, 0 WARN, 61 PASS on the reference app.
+The security and Docker jobs are actionlint-clean. Islands add `pnpm --dir web audit --prod` to the frontend job. Run ZAP locally against `app serve` with `APP_ENV=production` and `APP_URL=http://host.containers.internal:$PORT`, which Podman gives every container (Docker: `host.docker.internal`, with `--add-host=host.docker.internal:host-gateway`). Verified: 0 FAIL, 0 WARN, 61 PASS on the reference app.
 
 - In `htmx` mode without islands, delete the frontend steps. The CSS is built because the theme guard (`theme_test`) reads `static/app.css`.
 - **Why one test job.** The SQLite and Postgres suites used to be two jobs, each compiling the tests. `verify` compiles once and runs both at once against the job's Postgres service (on tmpfs), while clippy checks beside the build in `target/clippy` (cached as a second target dir). Coverage, deny and gitleaks stay out of the critical path: deny and gitleaks in `security`, coverage locally in `verify --full`. Sharding the suites across runners (`nextest --partition`) doesn't pay at this size: each shard would compile the tests again, and the suites run in seconds once built.
@@ -383,6 +381,6 @@ The security and Docker jobs are actionlint-clean. TS modes add `pnpm --dir web 
 - `sqlite::memory:` with a pool > 1: each connection sees an empty database, giving "no such table" flakes.
 - Creating a new test binary per file in `tests/`.
 - Forgetting `Sec-Fetch-Site` on POSTs in the helper, then "fixing" CSRF failures by disabling the check in tests.
-- Asserting exact HTML strings. Assert on meaningful text or the inertia props instead.
+- Asserting exact HTML strings. Assert on meaningful text instead.
 - `assert_text` with an apostrophe (or `&`, `"`, `<`) that the template typed literally. `assert_text` escapes its argument the way Askama escapes `{{ … }}` output (`we've` → `we&#39;ve`), so it finds values the template interpolated; text written straight into a template (`<p>We've sent it</p>`) is in the body as typed: use `assert_contains("We've sent it")` for that, or move the text into a `{{ }}` value.
 - Skipping the Postgres run because "SQLite passed". CI requires both.

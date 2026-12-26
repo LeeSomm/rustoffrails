@@ -215,11 +215,11 @@ This is verified in the Rust off Rails website (pulldown-cmark 0.13, ammonia 4).
 
 ## Meta, favicon and social cards (every app with pages)
 
-Every app with pages (`htmx`, `inertia`, `spa`) ships these **from `new`**, not later. A link pasted into Slack or iMessage shows a card, the tab shows an icon, and search engines get a title and a description. `api` mode has none of it, only `/robots.txt` with `Disallow: /` ([api](api.md)).
+Every app with pages (`htmx`) ships these **from `new`**, not later. A link pasted into Slack or iMessage shows a card, the tab shows an icon, and search engines get a title and a description. `api` mode has none of it, only `/robots.txt` with `Disallow: /` ([api](api.md)).
 
 **Brand assets** come from `brand.toml` ([Brand](#brand)), rendered by `cargo offrails brand` and committed (rasterizing needs Chrome or `rsvg-convert` at render time, nothing at runtime): `static/favicon.svg`, `favicon.ico` (48px PNG in an ICO), `apple-touch-icon.png` (180), `icon-512.png`, and `og.png` (1200×630, from `assets/brand/og.svg`). (`tools/brand/render.sh` is the 0.7.2 way for apps without a `brand.toml`.)
 
-**Meta lives in `Ctx`** (htmx; in TS modes the Rust side fills the same fields into the HTML shell):
+**Meta lives in `Ctx`**:
 
 ```rust
 pub const DEFAULT_DESCRIPTION: &str = "One sentence: what the app does, for whom.";
@@ -245,7 +245,7 @@ impl Ctx {
 
 Handlers set them per page: `ctx.titled(&book.title).described(&book.blurb)`. Pages behind login keep the defaults and add `<meta name="robots" content="noindex">` (`ctx.noindex()`).
 
-**The layout's `<head>`** (htmx `templates/layouts/application.html`; the same tags in the inertia/spa HTML shell):
+**The layout's `<head>`** (`templates/layouts/application.html`):
 
 ```html
 <title>{{ ctx.page_title() }}</title>

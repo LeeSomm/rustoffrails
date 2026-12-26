@@ -219,7 +219,7 @@ cmd_doctor() {
   fi
   if have node; then
     major=$(node --version 2>/dev/null | sed 's/^v//; s/\..*//')
-    [ "${major:-0}" -ge 24 ] 2>/dev/null || printf '\n  note: inertia/spa/islands apps need Node 24 LTS.\n'
+    [ "${major:-0}" -ge 24 ] 2>/dev/null || printf '\n  note: apps with islands need Node 24 LTS.\n'
   fi
   echo
   if [ "$doctor_fail" = 0 ]; then

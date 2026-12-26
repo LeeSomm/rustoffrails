@@ -32,7 +32,7 @@ Verified 2026-10-12 by building and running this exact file (Debian 13 "trixie" 
 ARG RUST_VERSION=1.100.1
 ARG NODE_VERSION=24
 
-# --- frontend (inertia / react / islands only; delete this stage in plain htmx mode) ---
+# --- frontend (islands only; delete this stage without them) ---
 FROM docker.io/library/node:${NODE_VERSION}-trixie-slim AS web
 RUN corepack enable pnpm
 WORKDIR /app/web
@@ -46,7 +46,7 @@ RUN pnpm build
 FROM docker.io/library/rust:${RUST_VERSION}-trixie AS build
 WORKDIR /app
 COPY . .
-# htmx mode only: build the CSS with the pinned standalone Tailwind (bin/setup-tailwind, see frontend-htmx.md)
+# Build the CSS with the pinned standalone Tailwind (bin/setup-tailwind, see frontend-htmx.md)
 RUN bin/setup-tailwind && bin/tailwindcss -i assets/app.css -o static/app.css --minify
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/app/target \
@@ -60,7 +60,7 @@ RUN useradd --create-home --uid 1000 app
 WORKDIR /app
 COPY --from=build /usr/local/bin/app /usr/local/bin/app
 COPY --from=build /app/static ./static
-# inertia / react / islands: served at /assets (hashed, immutable); kernel/assets.rs reads the manifest at boot
+# islands: served at /assets (hashed, immutable); kernel/assets.rs reads the manifest at boot
 COPY --from=web /app/web/dist ./web/dist
 COPY bin/docker-entrypoint /usr/local/bin/docker-entrypoint
 RUN mkdir -p /app/storage /data && chown -R app:app /app /data
@@ -177,7 +177,7 @@ volumes:
 - Don't use `env_file: .env`: `.env` holds development values (SQLite URL, `APP_ENV=development`). Compose reads `.env` only to fill `${…}` defaults.
 - **A container running development needs `APP_BIND=0.0.0.0`.** Development listens on `127.0.0.1` by default ([security](security.md#development-is-this-machine-only)), which inside a container is the container itself: the published port then answers nothing. Production (this file, the Dockerfile) binds `0.0.0.0` already. A dev container or a compose override with `APP_ENV: development` sets `APP_BIND: 0.0.0.0`, publishes the port on `127.0.0.1:` only (`ports: ["127.0.0.1:3000:3000"]`, or the LAN can open `/dev`), and adds `APP_ALLOWED_HOSTS` for any name other than `localhost` it's opened by.
 - `mailpit` is pinned to a tag, never `latest`. Check for a current one before generating.
-- Verified 2026-10-13 with the `offrails-api-demo` app: `podman-compose up --build` from scratch (app + db healthy, migrations on boot, REST and GraphQL on Postgres), `--profile mail` (welcome email delivered to Mailpit over SMTP), `--profile worker` (jobs claimed by the worker container's node, none inline).
+- Verified 2026-10-13 with the `offrails-api-demo` app: `podman-compose up --build` from scratch (app + db healthy, migrations on boot, REST on Postgres), `--profile mail` (welcome email delivered to Mailpit over SMTP), `--profile worker` (jobs claimed by the worker container's node, none inline).
 
 ## Direct TLS (optional)
 

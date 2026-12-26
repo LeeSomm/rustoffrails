@@ -2,7 +2,7 @@
 
 > **TL;DR**
 > - The router is `src/routes.rs`: the middleware, the kernel's routes, `paths::` helpers and the `ROUTES` table with an `Access` level per route (tests walk it; `#[rustfmt::skip]` keeps it aligned). Each feature's routes are its own file, `src/routes/<feature>.rs` (its `router()`, its `paths::`, its `ROUTES` rows), wired in by four lines marked `// <feature>` ([below](#a-features-routes-file)).
-> - htmx mode uses POST-only resource routes (`/posts/{id}/delete`); inertia uses real verbs; spa exposes `/api` only.
+> - htmx mode uses POST-only resource routes (`/posts/{id}/delete`); JSON routes under `/api` use real verbs.
 > - axum 0.8: `/{id}`, never `/:id`; a parameter is a whole segment (`/{id}.eml` panics at startup); the body extractor goes last.
 > - Middleware order matters: security headers outside panic and timeout layers, the migrations guard after the fallback.
 >
@@ -12,13 +12,7 @@
 
 ## The resource shape
 
-The shape depends on `FRONTEND_MODE`:
-
-- **`htmx`:** HTML forms only send GET and POST, and the framework doesn't use method overrides. Use the table below.
-- **`inertia`:** Inertia's `useForm`/`router` sends real verbs. `update` is `PATCH /posts/{id}` and `destroy` is `DELETE /posts/{id}`. Everything else is the same as below. There is no `/delete` route.
-- **`spa`:** pages are client-side routes. The server exposes only `/api/...` (below) plus the SPA fallback.
-
-`htmx` mode:
+HTML forms only send GET and POST, and the framework doesn't use method overrides, so `htmx` mode uses this table:
 
 | Action  | Method + path               | Handler                 | Path helper |
 |---------|-----------------------------|-------------------------|-------------|
@@ -30,7 +24,7 @@ The shape depends on `FRONTEND_MODE`:
 | update  | `POST /posts/{id}`          | `posts::update`         | |
 | destroy | `POST /posts/{id}/delete`   | `posts::destroy`        | `paths::delete_post(id)` |
 
-JSON API routes (`spa` mode) use real verbs: `GET/POST /api/posts`, `GET/PATCH/DELETE /api/posts/{id}`.
+JSON API routes use real verbs: `GET/POST /api/posts`, `GET/PATCH/DELETE /api/posts/{id}`.
 
 Nested resources go one level deep at most: `/posts/{post_id}/comments` (index/create). Member actions are `/comments/{id}` (shallow nesting, as in Rails `shallow: true`).
 
@@ -165,7 +159,7 @@ Outermost first. In code, `.layer` calls run bottom-up, so they appear in the **
 6. `CompressionLayer::new()`
 7. `error::shape_errors` (`from_fn_with_state`)
 8. `CsrfLayer` (tower-http `csrf` feature; [security](security.md#csrf))
-9. `kernel::flash::middleware` (`htmx` and `inertia` modes)
+9. `kernel::flash::middleware` (`htmx` mode)
 10. `kernel::live::gate` (`from_fn_with_state`, apps with live regions): requests with `X-Live-Refresh` wait for a permit ([realtime](realtime.md#keep-re-fetches-from-starving-user-requests))
 11. `DefaultBodyLimit::max(2 MB)`, raised per route for uploads
 

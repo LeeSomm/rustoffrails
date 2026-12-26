@@ -23,14 +23,9 @@ fn guard_file(info: &AppInfo) -> String {
             .join(&part)
             .join("files");
         for f in crate::util::files_under(&root).unwrap_or_default() {
-            let handler = [
-                "src/controllers/",
-                "src/channels/",
-                "src/graphql/",
-                "src/api/",
-            ]
-            .iter()
-            .any(|d| f.starts_with(d));
+            let handler = ["src/controllers/", "src/channels/", "src/api/"]
+                .iter()
+                .any(|d| f.starts_with(d));
             if handler && f.ends_with(".rs") && !files.contains(&f) {
                 files.push(f);
             }

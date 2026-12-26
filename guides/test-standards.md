@@ -1,7 +1,7 @@
 # Test Standards: what every app must prove
 
 > **TL;DR**
-> - Every `AC-<feature>-<n>` in `product/` is cited by a test; the required suites depend on the app's archetypes (web, inertia, spa, API, jobs, realtime, multi-tenant, money).
+> - Every `AC-<feature>-<n>` in `product/` is cited by a test; the required suites depend on the app's archetypes (web, API, jobs, realtime, multi-tenant, money).
 > - Security tests walk `ROUTES` (access matrix, CSRF, escaping, sessions, rate limits, mass assignment, the header matrix); multi-tenant apps get a tenant isolation suite.
 > - Gates: ≥ 80% line coverage (≥ 90% models and policies), mutation testing on policies, N+1 guards, no flaky tests, never weaken a test to pass.
 > - UI changes get a real-browser smoke (§9) and the axe accessibility suite in light and dark (§10); Lighthouse alone isn't enough.
@@ -45,11 +45,8 @@ Find the app's archetype from its `AGENTS.md` header and the product README. An 
 | Archetype | When | Required suites |
 |-----------|------|-----------------|
 | **Web app** (`htmx`) | default | Model, policy, request (HTML), security, jobs/mailers if present, migration |
-| **React app** (`inertia`) | `FRONTEND_MODE: inertia` | Everything in Web app, with request tests asserting **props** rather than HTML. Plus component tests (Vitest) and E2E for critical flows (Playwright) |
-| **SPA + API** (`spa`) | `FRONTEND_MODE: spa` | Model, policy, **API contract**, security. Plus component tests and E2E for critical flows |
-| **Public API** | Third parties or mobile apps call `/api` | Everything in SPA + API, plus **frozen contract snapshots**, versioning tests, auth-token tests, and pagination/limit tests |
+| **Public API** | Third parties or mobile apps call `/api` | Model, policy, **API contract**, security, plus **frozen contract snapshots**, versioning tests, auth-token tests, and pagination/limit tests |
 | **API-only** | `FRONTEND_MODE: api` | Everything in Public API, plus: every error path is JSON (no HTML outside `/dev`, `/admin`); bearer-token matrix (missing, garbage, revoked, expired → the same 401 with `WWW-Authenticate: Bearer`; a read-only token can't write anything); per-token and per-IP rate limits; CORS allowlist (preflight and real request, no credentials, foreign origins refused) and CSRF still refusing a foreign `Origin`; the committed `docs/openapi.json` matches and covers every `/api/v1` route ([api](api.md#testing)) |
-| **GraphQL** | `API: graphql \| both` | Every query and mutation anonymously → `UNAUTHENTICATED`; another user's record → `NOT_FOUND`; read-only token on mutations → `FORBIDDEN`; validation failures as payload `errors` (no top-level errors); the N+1 guard for every association (1 vs 20 rows, same query count); depth and complexity limits reject abuse **and the standard introspection query passes**; the committed `docs/schema.graphql` matches; with `API: both`, REST and GraphQL agree on the same record ([graphql](graphql.md#required-tests-graphql-archetype)) |
 | **Background-heavy** | Specs with schedules, imports, or emails at volume | Every worker: success, retry on error, idempotency (run twice → same result), uniqueness, cron entry fires |
 | **Realtime** | Channels exist | Signals: broadcast emitted on change, subscriber authz (can't subscribe to others' streams). Signals resume: a reconnect with a cursor gets what it missed (or `refresh`), a page reached by a boosted navigation still updates. Rooms ([channels](channels.md#testing)): join authz (401 logged out, 403 foreign Origin, others' private topics refused), delivery + storage, presence join/leave and two tabs = one person, resume with `since`, room rate limit, frame size/flood/garbage closes, typed events (`bad_event`), text shown as typed. Once per app (`wire_test.rs`): offrails.v1 conformance, every transport, and the connection-security rules (logout/password change close connections, expiry, re-authorized pushes, per-user caps, cross-site on every transport). Postgres apps add the 3-node cluster case. Browser: the downtime test and the transport-fallback test (`tests/e2e/realtime.spec.ts`) |
 | **Permissions** | `ACCESS: permissions` | **[Access suite](#access-suite-access-permissions)**: every private route, with and without its permission |
@@ -87,28 +84,28 @@ fn review_policy_truth_table() {
 
 | Case | Expected |
 |------|----------|
-| Happy path | 200 / 303 to the right place / 201; persisted; flash or props correct |
-| Invalid input | 422 (htmx, react) or redirect back with `errors` (inertia); nothing persisted; message shown |
+| Happy path | 200 / 303 to the right place / 201; persisted; flash correct |
+| Invalid input | 422; nothing persisted; message shown |
 | Anonymous | Redirect to login (HTML) / 401 (API), unless the route is public |
 | Wrong user | 404 for records outside the actor's scope (don't leak existence); 403 only when the actor can see the record but not perform the action |
 | Missing record | 404 |
 | Side effects | Job enqueued (`assert_enqueued`), email delivered after drain, broadcast emitted |
 
-**API contract** (`spa` / public API): snapshot each endpoint's JSON with [`insta`](https://insta.rs), redacting volatile fields.
+**API contract** (public API, islands' JSON): snapshot each endpoint's JSON with [`insta`](https://insta.rs), redacting volatile fields.
 
 ```rust
 insta::assert_json_snapshot!(res.json(), { ".id" => "[id]", ".created_at" => "[ts]" });
 ```
 
-- `spa` mode: snapshots may change freely, because ts-rs + `tsc` catch frontend drift.
+- Islands' JSON: snapshots may change freely, because ts-rs + `svelte-check` catch frontend drift.
 - **Public API: snapshots are frozen.** Changing one is a breaking change. Log it in `docs/decisions.md` and tell the human, or add a new version instead. Also test error shape (`{ "errors": { field: [msg] } }`), pagination limits and caps, and that unknown fields are ignored.
 
 **Migration**: CI runs `db migrate → db rollback --steps all → db migrate` on both databases. A data migration (one that transforms rows) gets its own test: seed rows in the old shape, migrate, assert the new shape.
 
 **Jobs / mailers**: every worker gets `perform_job` with a realistic payload, plus the failure path (error → `retryable`, attempt count, then `discarded` after `max_attempts`). Every mailer gets subject, recipient, a key line of body text, and the links in it pointing to working routes (follow them with `app.get`).
 
-**Frontend** (`inertia` / `spa` / islands):
-- Vitest component tests for every component with logic (forms, conditional rendering, client validation). Pure presentational components need none. React: `@testing-library/react`. Svelte: `@testing-library/svelte`, with runes-based fakes in `*.svelte.test.ts` ([frontend-svelte](frontend-svelte.md#shared-rules-every-mode)).
+**Frontend** (islands):
+- Vitest component tests for every component with logic (forms, conditional rendering, client validation). Pure presentational components need none. Use `@testing-library/svelte`, with runes-based fakes in `*.svelte.test.ts` ([frontend-svelte](frontend-svelte.md#shared-rules)).
 - Playwright E2E for each **critical flow**: sign-up/login, the app's primary create→view→edit→delete loop, and anything involving money. Run against `app serve` with a seeded SQLite database. Keep these few, because they're slow.
 - `htmx` mode: E2E is optional. Request tests assert the `HX-*` response headers and the partials (`hx-request: true` → fragment, not layout).
 
@@ -120,7 +117,7 @@ These live in `tests/app/security_test.rs`. Most iterate over `ROUTES`, so new r
 |------|-----|
 | **Access matrix** | Every `ROUTES` entry declares an access level: `public`, `user`, `admin` or `dev` ([routing](routing.md)). Request every non-public route anonymously → never 2xx. Every `admin` route as a normal user → 403/404. Every `dev` route with production config → 404. Substitute `1` for path params. **Streaming routes** (SSE: `/streams/{stream}`, `/socket/sse`, `/dev/mailbox/events`, anything answering `text/event-stream`) never end, so a sweep that reads the body hangs forever: request them with `TestApp::request_head` (status and headers, body unread), chosen by a `STREAMING: &[&str]` list of route templates next to the test, and a test that every route whose handler returns `Sse<…>` is on it |
 | CSRF | A cross-site POST to every unsafe `ROUTES` entry → 403, while logged in, so a 403 can't come from auth |
-| Escaping | Create a record whose text fields are `<script>alert(1)</script>`. The page shows it escaped (htmx: `assert_text(evil)` plus `assert_not_contains(evil)`; Askama 0.16 uses numeric entities such as `&#60;`), or the props contain it raw and React escapes it (inertia/spa). Markdown fields go through ammonia |
+| Escaping | Create a record whose text fields are `<script>alert(1)</script>`. The page shows it escaped (htmx: `assert_text(evil)` plus `assert_not_contains(evil)`; Askama 0.16 uses numeric entities such as `&#60;`). Markdown fields go through ammonia |
 | Session revocation | Logout invalidates the server session (the old cookie no longer works). Password change or reset ends **every** session of the user, including **open sockets and streams** ([channels](channels.md)). Signing in over another session ends it (and its connections). Reset and magic-link tokens are single-use and expire; emailed links are capped per address per day; the first proof of the address claims an unverified account ([auth](auth.md#claiming-an-unverified-account-pre-hijacking)) |
 | Session cookie | Production: the cookie is `__Host-session_token` with `Secure; HttpOnly; SameSite=Lax; Path=/` and no `Domain`, and a planted plain `session_token` cookie doesn't log anyone in |
 | **Header matrix** | `tests/app/headers_test.rs`: one request per response class (HTML, authenticated page, JSON, SSE via `request_head`, the WebSocket 101 and the cross-origin 403 over a real socket, a kernel page, 404/403/422/500, a static asset, a redirect), each asserting the full set from [security](security.md#the-header-matrix), in development **and** production (https `APP_URL`). Plus: authenticated responses are `no-store`, every production cookie is `Secure` and `HttpOnly`, and production over plain http sends no TLS-only directives |
@@ -134,7 +131,7 @@ These live in `tests/app/security_test.rs`. Most iterate over `ROUTES`, so new r
 - `cargo deny check` is green;
 - gitleaks over the full history is green;
 - the OWASP ZAP baseline against the production image has no untriaged WARN (`.zap/rules.tsv`);
-- `pnpm audit --prod` in TS modes.
+- `pnpm audit --prod` with islands.
 
 See [security](security.md#automated-enforcement). A failing scanner is a failing test: fix it, or triage it in the committed config with a reason (and, for advisories, a recheck date).
 
@@ -320,7 +317,7 @@ Add one more test per list page and export: as A, B's titles never appear (`asse
 use std::{fs, path::Path};
 
 /// Where request handlers live. Missing directories are skipped.
-const HANDLER_DIRS: &[&str] = &["src/controllers", "src/channels", "src/graphql", "src/api"];
+const HANDLER_DIRS: &[&str] = &["src/controllers", "src/channels", "src/api"];
 
 /// (pattern, what to do instead)
 const FORBIDDEN: &[(&str, &str)] = &[
@@ -444,7 +441,7 @@ The route → permission table lives in the test (or in the app's catalog, if ro
 | Line coverage, whole crate | `cargo llvm-cov nextest` | **≥ 80%** | CI (SQLite job) |
 | Line coverage, `src/models`, `src/policies` | same, exported as JSON and checked with `jq` ([testing](testing.md#coverage-and-mutation-testing)) | **≥ 90%** | CI |
 | Mutation score, `src/policies` + `src/models` | `cargo mutants --file 'src/policies/**' --file 'src/models/**'` | **0 surviving mutants in policies.** Review survivors in models | Weekly CI job and `/offrails:check --deep` |
-| Frontend (TS modes) | `vitest --coverage` | ≥ 70% of `web/src/components`, `web/src/pages` or `routes` | CI |
+| Frontend (islands) | `vitest --coverage` | ≥ 70% of `web/src/islands` | CI |
 
 - Coverage is a floor, not a goal. Never write a test just to execute lines, and never exclude code from coverage to pass the gate without a `docs/decisions.md` entry.
 - **The one standing exclusion is `src/main.rs`** (CLI glue: argument parsing, `serve`, signals): `--ignore-filename-regex 'src/main\.rs$'`. Everything else counts, the kernel included.
@@ -554,7 +551,7 @@ Run both after any UI-affecting change.
 
 Where the committed smoke lives:
 
-- **`inertia` / `spa` / islands:** `web/e2e/smoke.spec.ts`. Playwright is already a blessed dev dependency ([stack](../stack.md)).
+- **Islands:** `web/e2e/smoke.spec.ts`. Playwright is already a blessed dev dependency ([stack](../stack.md)).
 - **`htmx`:** `tests/e2e/`, a separate dev-only package (`package.json` with only `@playwright/test`, `playwright.config.ts`, `smoke.spec.ts`; `node_modules/` and `test-results/` are git-ignored). This is the one sanctioned Node in an htmx app. It never touches the app's build, Docker image or runtime, and the app runs without it.
   - Why not `pnpm dlx`: a spec file must `import { test } from "@playwright/test"`, and a `dlx` install can't be resolved from the spec's directory.
   - Why not a puppeteer-core script: Playwright is already the framework's browser tool, and its runner gives web-server startup, traces on failure and auto-waiting assertions for free.
@@ -627,7 +624,7 @@ Two template-level guards, in `tests/app/theme_test.rs` (every app with HTML tem
    - exempt: text on a background that is mid or dark in both schemes (`bg-<color>-300…950` with no `dark:bg-*`, e.g. a badge). Askama tags inside an attribute are dropped, so both branches of an `{% if %}` form one list: put each branch's partners in that branch.
 2. **Stale CSS.** Every class a template uses has its selector in the built `static/app.css` (escaped like `CSS.escape`: `dark:bg-gray-950` → `.dark\:bg-gray-950`, `md:w-1/2` → `.md\:w-1\/2`). Tailwind emits only the classes it saw when it last ran, so a template edited while no watcher ran renders with a silently missing class (a `dark:` partner that does nothing). Skipped when the CSS isn't built. **For each class it lists, in this order:** a class nothing styles or uses (a leftover from an earlier design, a typo) is **deleted from the template**; a real utility means the CSS is stale, so rebuild it; only a class that's a hook for JS, htmx or tests goes in `kernel::css::HOOK_CLASSES`, each with its reason. Never allowlist a dead class to make the guard pass.
 
-**TS modes** (`inertia`, `spa`, islands): the same rules apply to `className="…"`/`class="…"` in `web/src/**/*.{tsx,svelte}` (add those files to `class_lists` and match both attribute names; the HTML shell and error pages stay in `templates/`). The stale-CSS check is htmx-only: Vite builds the CSS with the bundle. Every mode keeps the palette in [views](views.md#dark-mode).
+**Islands:** the same rules apply to `class="…"` in `web/src/**/*.svelte` (add those files to `class_lists`). They keep the palette in [views](views.md#dark-mode).
 
 Proven in the reference app: the guard listed 75 unpaired tones in a light-only app (layout, nav, flash, errors, forms, lists, the mailbox hint, auth pages and the component layer); after fixing them, the stale-CSS guard listed the 67 new `dark:` classes until Tailwind ran; removing one partner fails rule (a) at that line.
 

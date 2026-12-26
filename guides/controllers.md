@@ -72,8 +72,7 @@ pub async fn edit(State(s): State<AppState>, ctx: Ctx, RequireUser(user): Requir
 
 ### Other handler shapes
 
-- **`inertia` mode:** the same seven actions, but `inertia.render("posts/Index", props)` instead of `views::render`. Failed validation **redirects back** with errors (`Json`/`Form` + `map_err(AppError::Invalid)`); there's no 422 re-render. See [frontend-inertia: the adapter's Rust surface](frontend-inertia.md#the-adapters-rust-surface) and [validation errors: redirect back](frontend-inertia.md#validation-errors-redirect-back).
-- **`spa` mode:** [JSON API](#json-api) below.
+- **JSON for islands:** [JSON API](#json-api) below.
 - **Uploads:** `multipart: Multipart` as the last argument, then `storage::read_multipart::<PostParams>(multipart)` and `form.take_file("cover")`. Validate the params and the file together ([storage](storage.md#uploading-controller)).
 - **Nested resources** (`POST /books/{book_id}/reviews`): load the parent first (404 if missing) and authorize against it, then create. On a validation failure, re-render the **parent's** page with the child form's errors. Build that page in one shared function (`books::show_page(&s, ctx, &user, id, form)`) so `show` and the failed create can't drift apart.
 - **htmx fragment routes** (a live region's refresh, `GET /books/{book_id}/reviews`): take `HxRequest(htmx)`. Return the partial when it's true; otherwise redirect to the parent page.
@@ -115,7 +114,6 @@ pub async fn edit(State(s): State<AppState>, ctx: Ctx, RequireUser(user): Requir
 | `UserAgent(Option<String>)` | the `User-Agent` header, stored on new sessions | never rejects |
 | `Ctx` | `views::Ctx { title, flash: Option<Flash>, current_user: Option<User>, assets, dev, dev_mailbox }` for layouts (`htmx`). `current_user` and `dev_mailbox` arrive with the authentication generator. The struct lives in `views/mod.rs`, the `FromRequestParts` impl here | `AppError` (only on DB errors loading the session) |
 | `HxRequest(bool)` | `true` when `HX-Request: true` | never rejects |
-| `Inertia` | the request's Inertia context (`frontend-inertia.md`) | never rejects |
 | `Page` | `?page=&per=` pagination (`models/mod.rs`, implemented via `Query<Page>`) | `AppError::Invalid` (422) on garbage |
 | `AdminAccess` | access to `/admin/*`: open in development, `RequireAdmin` when the app has roles, otherwise HTTP Basic with `APP_ADMIN_PASSWORD` | 401 + `WWW-Authenticate: Basic` |
 | `ClientIp` | the client IP for rate limiting (`kernel/rate_limit.rs`) | never rejects |
@@ -124,7 +122,7 @@ The session lookup behind `Ctx`, `CurrentUser`, `RequireUser` and `CurrentSessio
 
 ## Flash (`kernel/flash.rs`)
 
-One type, `kernel::flash::Flash { kind: FlashKind, message: String }`, where `FlashKind` is `Notice` or `Alert` and serializes in snake_case. Inertia/spa modes also derive `ts_rs::TS` on it.
+One type, `kernel::flash::Flash { kind: FlashKind, message: String }`, where `FlashKind` is `Notice` or `Alert` and serializes in snake_case.
 
 - **Storage:** the `_flash` cookie holds the JSON, **base64url-encoded without padding** (cookie values can't contain `"`, `,` or `;`). Its attributes are `Path=/`, `HttpOnly`, `SameSite=Lax`. It isn't signed, because the value is only ever rendered escaped.
 - **Setting:** `Flash::notice("…")` / `Flash::alert("…")` implement `IntoResponseParts`, which appends `Set-Cookie`. Put the flash in the response tuple before the body or redirect: `(Flash::notice("Saved"), Redirect::to(&path))`.
@@ -133,11 +131,11 @@ One type, `kernel::flash::Flash { kind: FlashKind, message: String }`, where `Fl
   - On the response, append a removal cookie (`make_removal()`) only if the request carried a flash, the response sets no new `_flash`, and the response **isn't a redirect**. This gives read-once semantics, as in Rails.
   - Clearing on a redirect would lose a flash set two hops earlier.
 - **Reading:** `Ctx.flash` (`parts.extensions.get::<Flash>().cloned()`).
-- **Rendering:** always escaped (Askama default, or React text). Never `|safe`.
+- **Rendering:** always escaped (Askama's default). Never `|safe`.
 
 ## JSON API
 
-`spa` mode, and JSON endpoints for islands. This is the *internal* API your own UI calls (cookie session, types via ts-rs, no versioning). A **public** API for other programs (`API: rest | graphql | both`, or `FRONTEND_MODE: api`) follows [api](api.md) instead: `/api/v1`, bearer tokens, `ApiJson`, OpenAPI, `{"data": …}` envelopes.
+JSON endpoints for islands. This is the *internal* API your own UI calls (cookie session, types via ts-rs, no versioning). A **public** API for other programs (`API: rest`, or `FRONTEND_MODE: api`) follows [api](api.md) instead: `/api/v1`, bearer tokens, `ApiJson`, OpenAPI, `{"data": …}` envelopes.
 
 Handlers live in `src/controllers/api/<plural>.rs` and are mounted under `/api` with real verbs:
 
@@ -160,7 +158,7 @@ pub async fn create(State(s): State<AppState>, RequireUser(user): RequireUser, J
 ```
 
 - Response bodies are `views::<Model>Json` / `<Plural>Page` structs deriving `Serialize` + `ts_rs::TS`. **Never serialize an entity `Model` directly**, because new columns (and password digests) would leak.
-- Errors are JSON on `/api` paths: `AppError::Invalid` → `422 {"errors": {"title": ["can't be blank"]}}`, `Unauthorized` → `401 {"error":"unauthorized"}`, `NotFound` → `404`, `Forbidden` → `403`. `error.rs` picks the format from the `ResponseFlavor` request extension (Api / Inertia / Htmx / Html), which one middleware sets; see `errors-and-logging.md`.
+- Errors are JSON on `/api` paths: `AppError::Invalid` → `422 {"errors": {"title": ["can't be blank"]}}`, `Unauthorized` → `401 {"error":"unauthorized"}`, `NotFound` → `404`, `Forbidden` → `403`. `error.rs` picks the format from the `ResponseFlavor` request extension (Api / Htmx / Html), which one middleware sets; see `errors-and-logging.md`.
 - Lists return `{ "items": [...], "page": n, "per": n }`.
 - Auth is the same cookie session as HTML (`auth.md`). Tokens belong to the public API ([api](api.md#authentication-api-tokens)): set `API` in the app's header rather than adding tokens here.
 

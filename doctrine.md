@@ -18,7 +18,7 @@ When a human edits code anyway, the agent doesn't fight it. It keeps the change 
 Humans wanted short code. Agents want **code whose mistakes are caught before production**. Every choice trades terseness for checkability:
 
 - Queries are typed Rust (SeaORM columns and entities), not strings.
-- Templates are type-checked at compile time (Askama), and React props are type-checked against Rust (`ts-rs` → `tsc`).
+- Templates are type-checked at compile time (Askama), and island props are type-checked against Rust (`ts-rs` → `svelte-check`).
 - Routes, params and forms are typed structs, never string bags.
 - What the type system can't prove, the test suite proves, **on both SQLite and Postgres**.
 
@@ -38,7 +38,7 @@ One crate per job. See [`stack.md`](stack.md). Substitutions are not taken at th
 
 ## 5. One shape
 
-Data lives in the database, logic lives in model functions, HTTP lives in handlers, and the UI lives in templates or React pages. Every resource has the same shape, so an agent that has seen one resource has seen them all.
+Data lives in the database, logic lives in model functions, HTTP lives in handlers, and the UI lives in templates. Every resource has the same shape, so an agent that has seen one resource has seen them all.
 
 ## 6. Explicit is cheap now (was: exalt beautiful code)
 

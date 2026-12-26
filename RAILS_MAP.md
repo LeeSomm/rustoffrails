@@ -15,10 +15,9 @@ When a human (or your training data) says "the Rails way", look it up here.
 | Action View / ERB         | Askama templates + view structs                        | [views](guides/views.md) |
 | Hotwire (Turbo + Stimulus)| `htmx` mode: htmx 2.x + `htmx-ext-sse` (+ `static/app.js` for small behavior) | [frontend-htmx](guides/frontend-htmx.md) |
 | Propshaft / importmap     | `static/` + `kernel/assets.rs` digests, vendored htmx  | [frontend-htmx](guides/frontend-htmx.md) |
-| tailwindcss-rails         | Tailwind v4 standalone CLI pinned in `bin/setup-tailwind` (`htmx`, islands) / `@tailwindcss/vite` (`inertia`, `spa`) | [frontend-htmx](guides/frontend-htmx.md) |
-| `rails new --api`         | `FRONTEND_MODE: api`: no UI, REST `/api/v1` and/or GraphQL, bearer tokens | [api](guides/api.md) |
-| graphql-ruby (+ graphiql-rails, graphql-batch) | async-graphql: `src/graphql/`, `/dev/graphiql`, a DataLoader per association | [graphql](guides/graphql.md) |
-| rswag / OpenAPI docs      | utoipa annotations → `/api/openapi.json`, committed `docs/openapi.json`, Scalar at `/dev/api-docs` | [api](guides/api.md#openapi-api-rest--both) |
+| tailwindcss-rails         | Tailwind v4 standalone CLI pinned in `bin/setup-tailwind` | [frontend-htmx](guides/frontend-htmx.md) |
+| `rails new --api`         | `FRONTEND_MODE: api`: no UI, REST `/api/v1`, bearer tokens | [api](guides/api.md) |
+| rswag / OpenAPI docs      | utoipa annotations → `/api/openapi.json`, committed `docs/openapi.json`, Scalar at `/dev/api-docs` | [api](guides/api.md#openapi-api-rest) |
 | `has_secure_token` API tokens / Doorkeeper | `api_tokens` (SHA-256 digests, scopes, expiry), `ApiUser` extractor | [api](guides/api.md#authentication-api-tokens) |
 | rack-cors                 | tower-http `CorsLayer` from `APP_CORS_ORIGINS` (exact origins) | [api](guides/api.md#cors) |
 | Puma                      | The binary itself: axum on hyper (HTTP/1.1 + h2); optional direct TLS via `APP_TLS_*` | [deployment](guides/deployment.md#direct-tls-optional) |
@@ -26,9 +25,8 @@ When a human (or your training data) says "the Rails way", look it up here.
 | `favicon.ico`, meta-tags gem | `brand.toml` + `cargo offrails brand` + `Ctx` meta (title, description, canonical, OG, Twitter) from `new` | [views](guides/views.md#brand) |
 | ViewComponent, a UI kit, `layout "admin"` | `{% import "components/ui.html" as ui %}` macros; `{% extends "layouts/sidebar.html" %}` (application, sidebar, marketing, auth, docs) | [views](guides/views.md#components) |
 | Capybara screenshots, a Percy-style visual review | `BASE=… cargo offrails prove` → `docs/proof/PROOF.md` | [testing](guides/testing.md#proof-cargo-offrails-prove) |
-| inertia-rails             | `inertia` mode: generated `kernel/inertia.rs` (Inertia v3 protocol) + `@inertiajs/react` | [frontend-inertia](guides/frontend-inertia.md) |
-| jsbundling / vite_rails   | Vite 8 in `web/` (`inertia`, `spa`, islands), manifest read by `kernel/assets.rs` | [frontend-inertia](guides/frontend-inertia.md) |
-| Jbuilder / serializers    | `#[derive(Serialize, TS)]` structs in `src/views/`     | [frontend-react](guides/frontend-react.md) |
+| jsbundling / vite_rails   | Vite 8 in `web/` (Svelte islands), manifest read by `kernel/assets.rs` | [frontend-svelte](guides/frontend-svelte.md) |
+| Jbuilder / serializers    | `#[derive(Serialize, TS)]` structs in `src/views/`     | [controllers](guides/controllers.md#json-api) |
 | Active Job + Solid Queue  | `kernel/jobs/`: Oban-style DB-backed queue, `app worker` | [jobs](guides/jobs.md) |
 | Mission Control – Jobs    | `/admin/jobs` dashboard + `app jobs …`                 | [jobs-dashboard](guides/jobs-dashboard.md) |
 | Action Mailer             | `lettre` + Askama, delivered via jobs                  | [mailers](guides/mailers.md) |

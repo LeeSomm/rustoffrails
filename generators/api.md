@@ -21,4 +21,4 @@ After generating:
 
 **Decided for you:** JSON bodies are `views::<plural>_json` structs, never the entity; input goes through the same `Params::validate` as the forms (`<Model>Input::onto`), so the rules can't drift; ids are numbers; field names are snake_case; 401s carry `WWW-Authenticate: Bearer`; tokens are rate-limited (300/min each). Handlers live in `src/controllers/api_v1_<plural>.rs` (flat: some part suites read `src/controllers` one level deep).
 
-**Yours:** sign-up and token creation over the API (`POST /api/v1/tokens`, [api](../guides/api.md#authentication-api-tokens)), CORS for browser clients on other origins (`APP_CORS_ORIGINS`), GraphQL ([graphql](../guides/graphql.md)), and insta snapshots of the bodies once clients depend on them.
+**Yours:** sign-up and token creation over the API (`POST /api/v1/tokens`, [api](../guides/api.md#authentication-api-tokens)), CORS for browser clients on other origins (`APP_CORS_ORIGINS`), and insta snapshots of the bodies once clients depend on them.

@@ -24,7 +24,7 @@ Read before you pipe: [`install.sh`](install.sh) is about 300 lines of POSIX she
 6. **Coding agents**:
    - If `claude` (Claude Code) is on your PATH, it adds the marketplace and installs the plugin: `claude plugin marketplace add LeeSomm/rustoffrails`, then `claude plugin install offrails@offrails --scope user`. It skips this if the plugin is already installed.
    - For Codex, Cursor or any other agent, it prints the one-line prompt that points the agent at `~/.offrails/current/AGENTS.md`.
-7. **Optional tools**: it only *detects* Podman, or Docker (local Postgres, image builds), Node 24 and pnpm (only for `inertia`/`spa`/islands apps). It doesn't install them.
+7. **Optional tools**: it only *detects* Podman, or Docker (local Postgres, image builds), Node 24 and pnpm (only for apps with islands). It doesn't install them.
 
 It sends no telemetry. Output is coloured only on a terminal (set `NO_COLOR=1` to disable). Any failure exits non-zero with a clear message.
 

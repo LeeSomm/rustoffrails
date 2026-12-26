@@ -16,7 +16,7 @@ You are building (or maintaining) a **Rust off Rails** application. This file is
 
 ## Check the frontend mode first
 
-The app's root `AGENTS.md` declares `FRONTEND_MODE: htmx | inertia | spa | api` (plus `ISLANDS: yes` if used) and, when the app has a JS UI (`inertia`, `spa` or islands), `UI_LIBRARY: react | svelte`. Every guide has sections per mode, and the JS guides have sections per library. Follow only the ones that match. Never switch modes unless a human asks, and record it in `docs/decisions.md` if they do. It also declares `API: none | rest | graphql | both`: a public, versioned API for other programs, independent of the UI mode ([api](guides/api.md)); `api` mode always has one.
+The app's root `AGENTS.md` declares `FRONTEND_MODE: htmx | api`. An htmx app with a rich widget also has `ISLANDS: yes` and `UI_LIBRARY: svelte` ([frontend-svelte](guides/frontend-svelte.md)). Follow only the sections that match. Never switch modes unless a human asks, and record it in `docs/decisions.md` if they do. It also declares `API: none | rest`: a public, versioned API for other programs, independent of the UI mode ([api](guides/api.md)); `api` mode always has one.
 
 ## Load order
 
@@ -39,10 +39,8 @@ Read on demand:
 | SQLite vs Postgres, connections, portability | [`guides/database.md`](guides/database.md) |
 | URLs, handlers, params, flash              | [`guides/routing.md`](guides/routing.md), [`guides/controllers.md`](guides/controllers.md) |
 | HTML, layouts, components, brand, partials, forms, htmx (`htmx` mode) | [`guides/views.md`](guides/views.md), [`guides/frontend-htmx.md`](guides/frontend-htmx.md) |
-| React or Svelte pages with server routing (`inertia` mode) | [`guides/frontend-inertia.md`](guides/frontend-inertia.md) (+ [`guides/frontend-svelte.md`](guides/frontend-svelte.md) when `UI_LIBRARY: svelte`) |
-| SPA + JSON API (`spa` mode) or islands | [`guides/frontend-react.md`](guides/frontend-react.md) (React) or [`guides/frontend-svelte.md`](guides/frontend-svelte.md) (Svelte: SvelteKit SPA), [`guides/controllers.md#json-api`](guides/controllers.md#json-api) |
+| Svelte islands (`ISLANDS: yes`)          | [`guides/frontend-svelte.md`](guides/frontend-svelte.md), [`guides/controllers.md#json-api`](guides/controllers.md#json-api) |
 | API-only apps (`api` mode), a public API (`API` header), tokens, CORS, OpenAPI | [`guides/api.md`](guides/api.md) |
-| GraphQL (`API: graphql \| both`)          | [`guides/graphql.md`](guides/graphql.md) |
 | Login, sessions, permissions               | [`guides/auth.md`](guides/auth.md), [`guides/security.md`](guides/security.md) |
 | Background work, scheduled work            | [`guides/jobs.md`](guides/jobs.md)      |
 | Jobs dashboard, `app jobs`, inspecting failures | [`guides/jobs-dashboard.md`](guides/jobs-dashboard.md) |

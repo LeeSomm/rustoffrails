@@ -15,8 +15,8 @@ The rules agents need most, on two pages. Read this first; open a full guide onl
 
 - **Web:** axum 0.8 on hyper (`/{id}`, never `/:id`) · tower-http (CsrfLayer, trace, compression, timeout, catch-panic) · tokio.
 - **Data:** SeaORM 2 (SQLite dev/test + Postgres prod, same code) · `sea-orm-migration` in `migration/` · `i64` ids · chrono `DateTimeUtc`.
-- **Views:** Askama (htmx mode, mailers, kernel pages) · Tailwind standalone CLI · htmx 2 + sse ext. JS UIs: Vite + pnpm + React or Svelte, ts-rs types (`TS_RS_LARGE_INT=number`).
-- **Other:** lettre (`default-features = false`) · moka · croner · argon2 · object_store · pulldown-cmark + ammonia · utoipa / async-graphql (API axis).
+- **Views:** Askama (htmx mode, mailers, kernel pages) · Tailwind standalone CLI · htmx 2 + sse ext. Islands: Vite + pnpm + Svelte 5, ts-rs types (`TS_RS_LARGE_INT=number`).
+- **Other:** lettre (`default-features = false`) · moka · croner · argon2 · object_store · pulldown-cmark + ammonia · utoipa (`API: rest`).
 - **Banned:** Diesel, raw sqlx, Actix/Rocket/Poem/Loco/Leptos/Dioxus/Yew, Tera/Handlebars/minijinja, `askama_axum`, `lazy_static`/`once_cell`/`async-trait`/`log` as direct deps, Redis/Kafka/RabbitMQ, JWT/localStorage tokens, npm/yarn/Jest/ESLint, axios, Redux, CSS-in-JS, SSR JS servers, Node in htmx mode (except islands). `cargo deny` enforces it.
 - **Versions:** `cargo add` / `pnpm add`, never from memory; check `Cargo.lock` + docs.rs for the resolved version.
 
@@ -25,7 +25,7 @@ The rules agents need most, on two pages. Read this first; open a full guide onl
 ```
 AGENTS.md  CLAUDE.md  .offrails/ (read-only)  product/ (human specs)  docs/decisions.md
 src/{main,lib,config,state,routes,error}.rs   src/{models,controllers,views,routes,jobs,mailers,channels,policies,tasks,kernel}/
-migration/   templates/   static/   web/ (TS modes)   tests/app/ (ONE test binary)   bin/{setup,dev,docker-entrypoint}
+migration/   templates/   static/   web/ (islands)   tests/app/ (ONE test binary)   bin/{setup,dev,docker-entrypoint}
 ```
 
 **Naming:** tables plural snake (`blog_posts`) · model module singular · `<Model>Params` (untrusted) → `validate()` → `New<Model>` · controllers plural, 7 Rails actions · routes plural kebab (`/blog-posts/{id}`) · jobs `<Verb><Noun>Job` · FKs `<singular>_id` · timestamps `created_at`/`updated_at` · prefer `published_at` over booleans · env vars `SCREAMING_SNAKE`, app ones `APP_`.
@@ -59,8 +59,8 @@ Never weaken without a decision entry **and** the human's OK: strict CSP (no `un
 8. **SSE events need non-empty data**, or browsers drop them.
 9. **No secrets in job args.** Jobs mint tokens themselves; `/admin/jobs` shows args ([mailers](guides/mailers.md)).
 10. **Route params are whole segments:** `/{id}.eml` panics at startup; use `/{id}/message.eml` ([routing](guides/routing.md)).
-11. **`TS_RS_LARGE_INT=number`**, or ids become `bigint` in TS ([frontend-inertia](guides/frontend-inertia.md)).
-12. **React type-check is `tsc -b`**, never `tsc --noEmit` (it passes with errors under project references).
+11. **`TS_RS_LARGE_INT=number`**, or ids become `bigint` in TS ([frontend-svelte](guides/frontend-svelte.md#types-rust-is-the-source-of-truth)).
+12. **Islands type-check with `svelte-check --fail-on-warnings`**, never `tsc` alone (it skips `.svelte` files).
 13. **Read emails via `/dev/mailbox/latest.json`**, never by grepping raw `.eml` (quoted-printable breaks links).
 14. **Never `pkill`/`killall` by name.** Stop the PID file you started: `kill "$(cat storage/pids/dev-$PORT.pid)"` (`bin/dev` writes it and stops its whole tree) ([cli](cli.md#running-the-app-from-an-agent)).
 15. **Lighthouse checks one color scheme.** Run axe in light and dark ([§10](guides/test-standards.md#10-accessibility-wcag-22-aa-in-every-theme)).

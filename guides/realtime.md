@@ -24,8 +24,8 @@
 | Action Cable channel | `src/channels/<plural>.rs`: the authorizer for one kind of stream |
 | Solid Cable | `broadcasts` table + `kernel/pubsub.rs`, woken by `NOTIFY` (Postgres) or in-process (SQLite) |
 | `broadcasts_refreshes` / `broadcast_refresh_to` | `pubsub::broadcast(&txn, "book:42", "reviews-changed").await?` |
-| `turbo_stream_from @book` | htmx: `sse-connect="/streams/book:42"`; inertia/spa: `EventSource` |
-| Turbo morph refresh | htmx `hx-get` + `hx-trigger="sse:<event>"`; inertia `router.reload`; react `invalidateQueries` |
+| `turbo_stream_from @book` | `sse-connect="/streams/book:42"` (an island: `EventSource`) |
+| Turbo morph refresh | `hx-get` + `hx-trigger="sse:<event>"` |
 | WebSockets | Channels: rooms, presence, client→server events ([channels.md](channels.md)). Use them only when signals can't do the job |
 
 ## Names
@@ -296,7 +296,7 @@ moka 0.12's `try_get_with(key, init) -> Result<V, Arc<E>>` needs `E: Send + Sync
 
 Even cached, a miss (or filtered views, or per-viewer fragments) can arrive 5,000 at a time. Re-fetches must never take every database connection a user's own click needs:
 
-- **Live regions say what they are:** `hx-headers='{"X-Live-Refresh": "1"}'` on every element whose `hx-trigger` is an `sse:` event (inertia/spa: the same header on the re-fetch). It's a fairness hint, not security: a client that omits it is just a normal request, still rate-limited.
+- **Live regions say what they are:** `hx-headers='{"X-Live-Refresh": "1"}'` on every element whose `hx-trigger` is an `sse:` event (an island: the same header on its re-fetch). It's a fairness hint, not security: a client that omits it is just a normal request, still rate-limited.
 - **A small gate in front of them:** `kernel::live::gate` (a `from_fn_with_state` middleware, innermost, after flash) takes a permit from `state.refresh_permits: Arc<tokio::sync::Semaphore>` sized `(DATABASE_POOL / 3).max(1)` for any request carrying `X-Live-Refresh`, waits at most `config.refresh_wait` (5 s), and otherwise answers **503 + `Retry-After: 1`** (`AppError::Unavailable`). The permit is held until the response is produced. User requests never touch the semaphore, so at least two thirds of the pool stays free for them.
 - **Timeouts are 503, not 408** ([errors-and-logging](errors-and-logging.md#response-mapping)): the pool's `acquire_timeout` is 5 s (sqlx's default is 30 s) and maps to `AppError::Unavailable`; the request `TimeoutLayer` answers `503` too, and a `Retry-After` is added to any 503 that lacks one ([routing](routing.md#middleware)). 408 means "the client was too slow to send its request", which is never what happened.
 
@@ -393,22 +393,17 @@ document.addEventListener("htmx:sseMessage", (e) => e.detail?.target?.url && rem
 - **Show the connection state.** A small badge driven by `htmx:sseOpen` (live) and `htmx:sseError` (reconnecting…), so a dead stream is visible instead of a silently stale page.
 - **The app layout needs the `pageshow` guard too** (`if (e.persisted) location.reload()`, the same snippet as the error pages in [errors-and-logging](errors-and-logging.md)): a back/forward-cache restore otherwise resurrects a page whose streams are dead.
 
-**inertia** (pass the cursor as a page prop, `signal_cursor`, read before the data):
+**An island** opens the `EventSource` itself: pass the cursor as a prop (`signal_cursor`, read before the data) and close the source when the component unmounts. A native reconnect resends `Last-Event-ID`; a manual reopen (after `CLOSED`) must pass `since` with the last `e.lastEventId` it saw. The server then replays, or sends `refresh`:
 
 ```ts
-useEffect(() => {
-  // Native EventSource reconnects resend Last-Event-ID by themselves; a manual reopen must pass the
-  // cursor. On any re-open after the first, the server replays (or sends `refresh`), so no extra fetch.
-  const es = new EventSource(`/streams/book:${book.id}?since=${signal_cursor}`)
-  const reload = () => router.reload({ only: ["reviews"] })
-  es.addEventListener("reviews-changed", reload)
-  es.addEventListener("refresh", () => router.reload())
-  es.addEventListener("bye", () => es.close())
-  return () => es.close()
-}, [book.id, signal_cursor])
+$effect(() => {
+  const es = new EventSource(`/streams/book:${bookId}?since=${signalCursor}`);
+  es.addEventListener("reviews-changed", reload);
+  es.addEventListener("refresh", reload);
+  es.addEventListener("bye", () => es.close());
+  return () => es.close();
+});
 ```
-
-**spa:** the same `EventSource` (cursor from the API response), calling `queryClient.invalidateQueries({ queryKey: ["books", id, "reviews"] })`. Put it in a `useStream(stream, cursor, handlers)` hook in `web/src/api/stream.ts`. If you ever rebuild the `EventSource` yourself (e.g. after `CLOSED`), track `e.lastEventId` and pass it as `since`.
 
 ## Many tabs stall (HTTP/1.1 vs HTTP/2)
 
@@ -484,8 +479,6 @@ document.addEventListener("htmx:sseOpen", (e) => {
 
 **The test that catches it** is the multi-tab smoke ([dev-tools](dev-tools.md#browser-smoke)): N tabs in one profile on a live page, one change, every tab must update. Request tests can't see the browser's connection pool.
 
-**`spa` mode in development** browses Vite on :5173, and Vite serves HTTP/1.1 whenever `server.proxy` is set (its docs: `server.https` "downgrades to TLS only when the server.proxy option is also used"). So `spa` dev keeps the ~6-connection budget: `bin/dev` there serves the Rust app over plain http behind the proxy, and the multi-tab check runs against the built app (`pnpm --dir web build`, then `bin/dev`'s Rust server alone over HTTPS on :3000). Not yet measured in a reference `spa` app.
-
 ## Measured capacity
 
 What peers **reached** on one box. These are observations, not guarantees: your rows, renders and hardware decide.
@@ -541,7 +534,7 @@ A load generator for live pages, to measure before raising a limit or adding cac
 - **Bumping a render version at write time** (in `broadcast`, before commit): a concurrent render caches pre-commit data under the new version for good. Bump in `poll_once`, then send.
 - **Live re-fetches sharing the whole pool with user clicks:** gate `X-Live-Refresh` requests with the semaphore; timeouts answer 503 + `Retry-After`, never 408.
 - Starting the poll loop in tests. Call `poll_once()`.
-- Leaving `EventSource` open on unmount (React). Always `close()` in cleanup.
+- Leaving `EventSource` open when an island unmounts. Always `close()` in its cleanup.
 - htmx history snapshots (see above).
 - **No cursor**: a page rendered without `?since=`, or htmx reconnects without the `createEventSource` override, loses every signal sent while it was disconnected (the reference app shipped this; the human noticed a stale review list after a deploy).
 - **The sse extension in a page's head block**: dead after any boosted navigation (see Client side).
