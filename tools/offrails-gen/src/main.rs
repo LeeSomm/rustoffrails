@@ -34,7 +34,7 @@ use util::{Fail, Result};
 
 const USAGE: &str = "usage:
   offrails-gen new <dir> <crate_name> \"<Display Name>\" [--pitch \"<one line>\"] [--parts a,b|none]
-                   [--invite] [--mode htmx|inertia|spa|api] [--prod-db postgres|sqlite] [--no-git] [--offline]
+                   [--invite] [--mode htmx|api] [--prod-db postgres|sqlite] [--no-git] [--offline]
                    [--framework <path>] [--worktree]
                    a framework that is a git checkout is vendored from HEAD (git archive HEAD), its
                    commit recorded in .offrails/VERSION; --worktree: its working tree as it is

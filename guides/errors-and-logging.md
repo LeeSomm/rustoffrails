@@ -1,7 +1,7 @@
 # Errors & Logging
 
 > **TL;DR**
-> - One `AppError` enum in `src/error.rs` maps to responses per flavor (HTML, htmx, Inertia, JSON); handlers use `?`, never `unwrap`.
+> - One `AppError` enum in `src/error.rs` maps to responses per flavor (HTML, htmx, JSON); handlers use `?`, never `unwrap`.
 > - Records the user may not know exist are `NotFound`, not `Forbidden`; unique violations go through `sql_err()`, never message matching.
 > - Panics render the standalone 500 page (`CatchPanicLayer::custom`); error pages are standalone templates with no DB access that load `app.js` for Back/Forward.
 > - Log once, in `IntoResponse`, with `tracing` (JSON in production); `/up` uses `kernel::db::ping`.
@@ -15,7 +15,7 @@
 | `rescue_from` / exceptions app | `AppError` + `impl IntoResponse` in `src/error.rs` |
 | `ActiveRecord::RecordNotFound` → 404 | `AppError::NotFound` (and `DbErr::RecordNotFound` maps to it) |
 | `ActiveRecord::RecordInvalid` → 422 | `AppError::Invalid(Errors)` |
-| `public/404.html`, `500.html` | `templates/errors/404.html`, `500.html` (htmx); `errors/Show` page (inertia); JSON (api) |
+| `public/404.html`, `500.html` | `templates/errors/404.html`, `500.html`; JSON (api) |
 | `Rails.logger` | `tracing` |
 | `config.log_tags = [:request_id]` | `TraceLayer` span with `request_id` |
 | `/up` | `GET /up`: `kernel::db::ping` (`SELECT 1`), returns 200 or 503 |
@@ -52,17 +52,17 @@ impl From<DbErr> for AppError {
 
 ## Response mapping
 
-| Variant | htmx (HTML) | inertia | `/api/*` (JSON) |
-|---------|-------------|---------|-----------------|
-| `NotFound` | 404 + `errors/404.html` | 404 `errors/Show` `{status: 404}` | 404 `{"error":"not_found"}` |
-| `Unauthorized` | 303 → `paths::new_session()` (htmx request: `HX-Redirect` header) | 409 + `X-Inertia-Location: /session/new` (or 303 for a full visit) | 401 `{"error":"unauthorized"}` |
-| `Forbidden` | 403 + `errors/403.html` | 403 `errors/Show` | 403 `{"error":"forbidden"}` |
-| `Invalid(e)` | 422 + the `errors/_invalid.html` fragment, a list of full messages (fallback; handlers normally re-render the form themselves) | errors map → `_errors` cookie + **303 redirect back** to `Referer` (fallback: the form's GET path); see frontend-inertia | 422 `{"errors": {"field": ["msg"]}}` |
-| `TooManyRequests` | 429 | 429 | 429 + `Retry-After` |
-| `Unavailable` | 503 + `Retry-After: 1` + `errors/500.html` with "busy, retry" wording (htmx fragment requests: empty body) | 503 `errors/Show` | 503 + `Retry-After: 1` `{"error":"unavailable"}` |
+| Variant | htmx (HTML) | `/api/*` (JSON) |
+|---------|-------------|-----------------|
+| `NotFound` | 404 + `errors/404.html` | 404 `{"error":"not_found"}` |
+| `Unauthorized` | 303 → `paths::new_session()` (htmx request: `HX-Redirect` header) | 401 `{"error":"unauthorized"}` |
+| `Forbidden` | 403 + `errors/403.html` | 403 `{"error":"forbidden"}` |
+| `Invalid(e)` | 422 + the `errors/_invalid.html` fragment, a list of full messages (fallback; handlers normally re-render the form themselves) | 422 `{"errors": {"field": ["msg"]}}` |
+| `TooManyRequests` | 429 | 429 + `Retry-After` |
+| `Unavailable` | 503 + `Retry-After: 1` + `errors/500.html` with "busy, retry" wording (htmx fragment requests: empty body) | 503 + `Retry-After: 1` `{"error":"unavailable"}` |
+| `Db`, `Template`, `Internal` | 500 + `errors/500.html` | 500 `{"error":"internal"}` |
 
 **Overload is 503 + `Retry-After`, never 408 and never a 30 s hang.** Three things produce it: the pool's `acquire_timeout` (5 s, `kernel::db::connect`), the live re-fetch gate ([realtime](realtime.md#keep-re-fetches-from-starving-user-requests)), and the request `TimeoutLayer` (30 s, `StatusCode::SERVICE_UNAVAILABLE`). The timeout's response comes from tower-http with no headers, so `error::retry_after` (an `axum::middleware::map_response` just outside the timeout, [routing](routing.md#middleware)) adds `Retry-After: 1` to any 503 that lacks one. 408 means the client was too slow to send its request; under a thundering herd the server was the slow one, and a 408 made browsers and proxies treat it as the client's fault. Test: with the gate full, a live re-fetch gets 503 with `Retry-After`; `From<DbErr>` maps `ConnectionAcquire(Timeout)` to `Unavailable` (a unit test).
-| `Db`, `Template`, `Internal` | 500 + `errors/500.html` | 500 `errors/Show` | 500 `{"error":"internal"}` |
 
 **The router fallback is marked.** `controllers::errors::not_found` (the router's `.fallback`) returns `([("x-route-fallback", "1")], AppError::NotFound)`, and `shape_errors` copies that header onto the page it renders. A handler's own 404 (no such record) carries no marker. `security_test.rs`'s routability check uses this to tell "not routed" from "not found" for parameterized paths too.
 
@@ -70,11 +70,10 @@ impl From<DbErr> for AppError {
   1. `impl IntoResponse for AppError` returns a bare status response carrying a private `ErrorReport { status, errors: Option<Errors>, detail: Option<String> }` in its **response extensions**. It logs the 500s here (once).
   2. `pub async fn shape_errors(State(state): State<AppState>, req: Request, next: Next) -> Response`, mounted with `from_fn_with_state`, classifies the request into a `ResponseFlavor`:
      - `Api` when the path starts with `/api` **or `/streams/`, or `Accept` contains `text/event-stream`**. A logged-out stream must get a 401, not a 303 to the login page: `EventSource` can't follow a redirect to HTML (it errors and retries forever), and the stream path would become the `return_to` page after login;
-     - `Inertia` when `X-Inertia` is present;
      - `Htmx` when `HX-Request` is present;
      - `Html` otherwise.
 
-     It stores the flavor as a request extension, runs the request, and rewrites any response carrying an `ErrorReport` into the flavor's response from the table above: a JSON body, the `_errors` cookie + 303, `HX-Redirect`, or an error page.
+     It stores the flavor as a request extension, runs the request, and rewrites any response carrying an `ErrorReport` into the flavor's response from the table above: a JSON body, `HX-Redirect`, or an error page.
   3. It sits **outside** the CSRF layer. tower-http's `CsrfLayer::with_rejection_response(|_| AppError::Forbidden.into_response())` makes CSRF rejections flow through the same shaping.
 
   Handlers just return `AppError`. This is the one place error responses are shaped.

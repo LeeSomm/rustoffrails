@@ -16,7 +16,7 @@ The framework ships the app skeleton as real files: [`template/app/`](../templat
 - [ ] [`interview.md`](../interview.md) Rounds 1–2 are done (or the human said "you decide"), and the plan is confirmed, **including the parts** ([interview](../interview.md#then-confirm-the-plan-once-before-generating)).
 - [ ] You know: the crate name (snake_case; make it distinctive, since other apps on the machine may be stopped by binary name), the product name (`config::APP_NAME`, human-readable), a one-line pitch, `FRONTEND_MODE`, `UI_LIBRARY`, `ISLANDS`, `API`, `PROD_DATABASE`, `DEPLOY_TARGET`, `ACCOUNTS`, `EMAIL`, and the parts.
 - [ ] Tools: `rustc`/`cargo` stable, `cargo-nextest` and `cargo-watch` (`cargo install --locked <name>` for any that are missing), `sea-orm-cli` (its major must match `sea-orm`'s) for later migrations. `sqlite3` is used by `app db console`.
-- [ ] TS modes (`inertia`/`spa`, or `ISLANDS: yes`): **Node 24 LTS** (22.22 is the hard floor) and pnpm via `corepack enable pnpm` ([stack](../stack.md#blessed-js-packages-inertia-spa-islands)). Any mode, for the optional browser smokes: Node ≥ 22.12.
+- [ ] `ISLANDS: yes`: **Node 24 LTS** (22.22 is the hard floor) and pnpm via `corepack enable pnpm` ([stack](../stack.md#blessed-js-packages-islands)). Any mode, for the optional browser smokes: Node ≥ 22.12.
 - [ ] Podman (or Docker) is optional. It's only needed to test Postgres locally and to check the image builds.
 
 ## 1. Generate
@@ -26,7 +26,7 @@ The framework ships the app skeleton as real files: [`template/app/`](../templat
 ```sh
 cargo run -q --manifest-path "$FW/tools/offrails-gen/Cargo.toml" --target-dir <dir>/target/offrails-gen -- \
   new <dir> <crate_name> "<Display Name>" --pitch "<one-line pitch>" --parts <comma-separated parts, or none>
-# options: --prod-db postgres|sqlite (default postgres), --mode htmx|inertia|spa|api (§4), --no-git, --offline,
+# options: --prod-db postgres|sqlite (default postgres), --mode htmx|api (§4), --no-git, --offline,
 #          --invite (ACCOUNTS: … invite: DEFAULT_SIGNUP = Signup::Invite; needs auth-password or auth-magic-link)
 ```
 
@@ -65,7 +65,7 @@ Then `cargo run -q -- db migrate` (parts with tables; docs/routes.md is already 
 ## 4. Frontend mode
 
 - **`htmx`** (default): nothing to do; the template is htmx.
-- **`api`**, **`inertia`**, **`spa`**: `new --mode <mode>` generated the htmx template (the kernel, `/dev`, tests and CI every mode shares) and logged the requested mode. Convert it per [template → other modes](../template/README.md#other-modes) and the reference below ([other modes](#other-modes)), and set the header once the code matches.
+- **`api`**: `new --mode api` generated the htmx template (the kernel, `/dev`, tests and CI both modes share) and logged the requested mode. Convert it per [template → other modes](../template/README.md#other-modes) and the reference below ([other modes](#other-modes)), and set the header once the code matches.
 
 ## 5. Verify & report
 
@@ -80,7 +80,7 @@ Then `cargo run -q -- db migrate` (parts with tables; docs/routes.md is already 
    - `curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.test' localhost:3000/dev` prints 403, and `lsof -nP -iTCP:3000 -sTCP:LISTEN` shows `127.0.0.1:3000` (development is this machine only);
    - the [fresh-database smoke](../guides/dev-tools.md#pending-migrations): an empty database shows the pending-migrations page (503), never a boot crash.
 
-   In `inertia`/`spa`, `bin/dev` runs Vite next to the server. Open `https://localhost:3000` (not :5173) and check that the browser console is clean. Then `pnpm --dir web build` and `APP_ENV=production … serve`: the shell links `/assets/…` from the manifest, and `/assets` responses are `immutable`.
+   With islands: `pnpm --dir web build` and `APP_ENV=production … serve`: the page links `/assets/…` from the manifest, `/assets` responses are `immutable`, and the browser console is clean.
 5. Optional, when Node ≥ 22.12 and Chrome are installed: `BASE=http://localhost:3000 bash .offrails/tools/browser-smoke/run.sh` ([dev-tools](../guides/dev-tools.md#browser-smoke)).
 6. If Podman (or Docker) is available: `podman-compose up --build` from a clean checkout brings `app` and `db` to `healthy`, `curl localhost:3000/up` answers `ok`, then `podman-compose down -v`.
 7. `git add -A && git commit -m "new: <app_name> skeleton"`. This is the one commit you make unprompted, because it's the baseline.
@@ -98,14 +98,11 @@ Read this when you change a kernel file, port a fix from a newer template, or co
 - Crates: the htmx set from [stack](../stack.md#blessed-crates), added with `cargo add`. More arrive with the feature or part that needs them. For other modes and APIs:
 
   ```sh
-  # TS modes (inertia / spa / ISLANDS: yes):
+  # ISLANDS: yes:
   cargo add ts-rs --features chrono-impl,serde-json-impl
-  # API: rest | both (guides/api.md), and CORS for any API:
+  # API: rest (guides/api.md), with CORS:
   cargo add utoipa --features axum_extras,chrono
   cargo add tower-http --features cors
-  # API: graphql | both (guides/graphql.md):
-  cargo add async-graphql --features chrono,dataloader
-  cargo add async-graphql-axum
   ```
 
   `cargo add` accepts several crates in one call only when no `--features` flag is given. In zsh, don't loop over a quoted list (it doesn't word-split); one `cargo add` per line.
@@ -118,7 +115,7 @@ Module order (each compiles against the ones before it): config → kernel → e
 2. `src/kernel/db.rs`: `connect` (SQLite: WAL, foreign keys, busy timeout, a 1 MiB page cache, a pool of 4 by default; Postgres: a pool of 10), `begin`, `ping`, and the Postgres test harness's DDL (`create_database_from`, advisory locks, `install_test_reset`/`reset_test_database`, `drop_idle_test_databases`; [testing](../guides/testing.md#postgres-test-databases)) ([database](../guides/database.md#kerneldbrs-spec)).
 3. `src/error.rs`: `AppError` (with `Unavailable` → 503 + `Retry-After`), `ResponseFlavor`, `shape_errors`, `retry_after` ([errors-and-logging](../guides/errors-and-logging.md#response-mapping)).
 4. `src/models/mod.rs`: `Errors`, `Page` ([models](../guides/models.md)).
-5. The kernel: `security.rs` (the header matrix and CSP, [security](../guides/security.md#the-header-matrix)), `hosts.rs` (development-only Host authorization, [security](../guides/security.md#development-is-this-machine-only)), `flash.rs`, `cookie.rs`, `rate_limit.rs`, `assets.rs` + `css.rs` ([views](../guides/views.md#dark-mode)), `tls.rs` (`HttpToHttps`, [deployment](../guides/deployment.md#direct-tls-optional)), `introspect.rs` ([dev-tools](../guides/dev-tools.md#introspection)), `cache.rs`, `redact.rs` ([errors-and-logging](../guides/errors-and-logging.md#redacting-stored-error-text)), `theme.rs` (the System/Light/Dark switch), `ui.rs` (kernel chrome: `Chrome`, `Chrome::stylesheet`/`script`, `KernelFlash`, `no_store()`). CSRF is tower-http's `CsrfLayer`, configured in `routes.rs` ([security](../guides/security.md#csrf)). In TS modes add `inertia.rs` and its pieces ([frontend-inertia](../guides/frontend-inertia.md#the-adapters-rust-surface)).
+5. The kernel: `security.rs` (the header matrix and CSP, [security](../guides/security.md#the-header-matrix)), `hosts.rs` (development-only Host authorization, [security](../guides/security.md#development-is-this-machine-only)), `flash.rs`, `cookie.rs`, `rate_limit.rs`, `assets.rs` + `css.rs` ([views](../guides/views.md#dark-mode)), `tls.rs` (`HttpToHttps`, [deployment](../guides/deployment.md#direct-tls-optional)), `introspect.rs` ([dev-tools](../guides/dev-tools.md#introspection)), `cache.rs`, `redact.rs` ([errors-and-logging](../guides/errors-and-logging.md#redacting-stored-error-text)), `theme.rs` (the System/Light/Dark switch), `ui.rs` (kernel chrome: `Chrome`, `Chrome::stylesheet`/`script`, `KernelFlash`, `no_store()`). CSRF is tower-http's `CsrfLayer`, configured in `routes.rs` ([security](../guides/security.md#csrf)).
    - **Parts, not base:** the mailer and dev mailbox (`mailer`, `dev-mailbox`), the job queue and `/admin/jobs` (`jobs`, `jobs-dashboard`), sessions and accounts (`auth-*`), channels and pubsub (`realtime`), signed inbound webhooks (`webhooks`), `/dev/dashboard` (`dev-dashboard`). Their guides ([mailers](../guides/mailers.md), [jobs](../guides/jobs.md), [jobs-dashboard](../guides/jobs-dashboard.md), [auth](../guides/auth.md), [channels](../guides/channels.md), [dev-tools](../guides/dev-tools.md)) remain their spec. `storage` arrives with the first attachment field ([storage](../guides/storage.md)).
 6. `src/state.rs`: `AppState { config, db, cache, assets, rate_limit }` plus what parts add, built by `AppState::new(config, db)`; tests build it the same way.
 7. `src/views/mod.rs`: `render`, `Ctx` with the page meta (`title`, `description`, `path`, `app_url`; [views](../guides/views.md#meta-favicon-and-social-cards-every-app-with-pages)), `views/helpers.rs`, `views/home.rs`, `views/errors.rs`.
@@ -195,7 +192,5 @@ Each part brings its own suites (`tests/app/<part>_test.rs`). `tests/app/guard_t
 
 ### Other modes
 
-- **`api`:** no app templates, no `assets/`, no Tailwind (`bin/setup-tailwind` and the Dockerfile's Tailwind line go), no `web/`. Keep the kernel's `templates/kernel/`, the standalone `templates/errors/` pages, `static/kernel/` and the vendored htmx they use. `views/` holds JSON bodies (`#[derive(Serialize, ToSchema)]`, a `PageInfo` envelope); `controllers/root.rs` answers `GET /` with a JSON index and `/robots.txt` with `Disallow: /`; errors are JSON everywhere except `/dev` and `/admin`; `controllers/api/mod.rs` (`ApiJson`, `ApiDoc`, `ErrorBody`, `/dev/api-docs`) for `API: rest | both` ([api](../guides/api.md)). `smoke_test.rs` checks the JSON index, robots and JSON 404s instead of pages; no `theme_test.rs`.
-- **`inertia`:** `pnpm create vite web --template react-ts`, then the "Vite wiring" section of [frontend-inertia](../guides/frontend-inertia.md#vite-wiring-verified-with-vite-8-vitejsplugin-react-6-tailwind-4) exactly (including `.cargo/config.toml`'s `TS_RS_EXPORT_DIR` and `TS_RS_LARGE_INT`, `test-setup.ts`, and `app.css` with the progress-bar CSS); `SharedProps` + `type Inertia`, `home::index` rendering `"home/Index"`; the HTML shell layout; `cargo test --lib export_bindings` before `pnpm --dir web typecheck`. Svelte: [frontend-svelte#inertia-mode](../guides/frontend-svelte.md#inertia-mode).
-- **`spa`:** the same Vite scaffold per [frontend-react](../guides/frontend-react.md); Svelte: SvelteKit SPA per [frontend-svelte#spa-mode-sveltekit](../guides/frontend-svelte.md#spa-mode-sveltekit).
-- **`ISLANDS: yes`:** `web/` in islands configuration ([frontend-htmx#islands](../guides/frontend-htmx.md#islands)).
+- **`api`:** no app templates, no `assets/`, no Tailwind (`bin/setup-tailwind` and the Dockerfile's Tailwind line go), no `web/`. Keep the kernel's `templates/kernel/`, the standalone `templates/errors/` pages, `static/kernel/` and the vendored htmx they use. `views/` holds JSON bodies (`#[derive(Serialize, ToSchema)]`, a `PageInfo` envelope); `controllers/root.rs` answers `GET /` with a JSON index and `/robots.txt` with `Disallow: /`; errors are JSON everywhere except `/dev` and `/admin`; `controllers/api/mod.rs` (`ApiJson`, `ApiDoc`, `ErrorBody`, `/dev/api-docs`) for `API: rest` ([api](../guides/api.md)). `smoke_test.rs` checks the JSON index, robots and JSON 404s instead of pages; no `theme_test.rs`.
+- **`ISLANDS: yes`:** `web/` in islands configuration ([frontend-svelte](../guides/frontend-svelte.md#setup)).

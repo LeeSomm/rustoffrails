@@ -25,7 +25,7 @@ Checks a Rust off Rails app (default: the current directory):
                app with accounts must say it. permissions: tests/app/access_test.rs exists, is
                registered and walks ROUTES
   tenancy      ACCESS: owner: tests/app/tenancy_test.rs and guard_test.rs exist and are registered
-  guard        ACCESS: owner: no unscoped lookups in src/{controllers,channels,graphql,api}.
+  guard        ACCESS: owner: no unscoped lookups in src/{controllers,channels,api}.
                ACCESS: permissions: each one ends with "// unscoped: <reason>", or is counted in
                tests/app/access_baseline.txt, whose counts may only go down
                (--write-access-baseline writes it, and refuses to raise a count)
@@ -131,6 +131,7 @@ hdr() {
 MODE=$(hdr FRONTEND_MODE)
 ISLANDS=$(hdr ISLANDS)
 UI=$(hdr UI_LIBRARY)
+API=$(hdr API)
 TENANCY=$(hdr TENANCY)
 ACCOUNTS=$(hdr ACCOUNTS)
 ACCESS=$(hdr ACCESS)
@@ -174,26 +175,27 @@ for key in FRAMEWORK FRONTEND_MODE ACCOUNTS TENANCY; do
 done
 
 case "$MODE" in
-  htmx|inertia|spa|api|"") ;;
-  *) fail header "FRONTEND_MODE is '$MODE'; expected htmx | inertia | spa | api"; header_ok=0 ;;
+  htmx|api|"") ;;
+  *) fail header "FRONTEND_MODE is '$MODE'; expected htmx | api"; header_ok=0 ;;
+esac
+case "$API" in
+  none|rest|"") ;;
+  *) fail header "API is '$API'; expected none | rest"; header_ok=0 ;;
 esac
 case "$TENANCY" in
   per-user|teams|shared|none|"") ;;
   *) fail header "TENANCY is '$TENANCY'; expected per-user | teams | shared | none"; header_ok=0 ;;
 esac
 
-needs_ui=0
-case "$MODE" in inertia|spa) needs_ui=1 ;; esac
-[ "$ISLANDS" = yes ] && needs_ui=1
-if [ "$needs_ui" = 1 ]; then
+if [ "$ISLANDS" = yes ]; then
   case "$UI" in
-    react|svelte) ;;
-    *) fail header "FRONTEND_MODE: $MODE, ISLANDS: ${ISLANDS:-no} needs UI_LIBRARY: react | svelte (found '${UI:-none}')" \
-         "set UI_LIBRARY to the library web/ is written in"; header_ok=0 ;;
+    svelte) ;;
+    *) fail header "ISLANDS: yes needs UI_LIBRARY: svelte (found '${UI:-none}')" \
+         "islands are Svelte (.offrails/guides/frontend-svelte.md)"; header_ok=0 ;;
   esac
   if [ ! -d web ]; then
-    fail header "FRONTEND_MODE: $MODE, ISLANDS: ${ISLANDS:-no} needs a web/ directory, and there is none" \
-      "set ISLANDS: no (and FRONTEND_MODE) to what the app really is, or generate web/ per .offrails/guides"
+    fail header "ISLANDS: yes needs a web/ directory, and there is none" \
+      "set ISLANDS: no, or generate web/ per .offrails/guides/frontend-svelte.md"
     header_ok=0
   fi
 fi
@@ -335,7 +337,7 @@ fi
 BASELINE=tests/app/access_baseline.txt
 # "<count> <file>" per handler file with unmarked raw lookups. A line counts once.
 raw_lookups() {
-  for d in src/controllers src/channels src/graphql src/api; do
+  for d in src/controllers src/channels src/api; do
     [ -d "$d" ] && grep -rnF --include='*.rs' -e 'RequireUser(_' -e 'ApiUser(_' -e '::find(' \
       -e '::destroy(' -e '::all(' -e '::find_system(' -e 'Entity::find' "$d" 2>/dev/null
   done | grep -vE '// unscoped:[[:space:]]*[^[:space:]]' \
@@ -379,7 +381,7 @@ OVER
 fi
 if [ "$ACCESS" = owner ]; then
   hdirs=""
-  for d in src/controllers src/channels src/graphql src/api; do [ -d "$d" ] && hdirs="$hdirs $d"; done
+  for d in src/controllers src/channels src/api; do [ -d "$d" ] && hdirs="$hdirs $d"; done
   guard_hits=0
   if [ -n "$hdirs" ]; then
     for pattern in 'RequireUser(_' 'ApiUser(_' '::find(' '::destroy(' '::all(' '::find_system(' 'Entity::find'; do

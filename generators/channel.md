@@ -39,8 +39,6 @@ Both were executed in the reference app (htmx) on 2026-10-12.
      - a partial (`templates/<plural>/_list.html`) whose root carries `hx-get`, `hx-trigger="sse:<event>, sse:refresh"` and `hx-swap="outerHTML"`, included inside `<div hx-ext="sse" sse-connect="…">`;
      - a GET route that returns the fragment for `HxRequest` (redirect otherwise), e.g. `GET /books/{book_id}/reviews` → `reviews::index`;
      - the sse extension script via `{% block head %}`.
-   - `inertia`: a `useEventStream(path, { "<event>": () => router.reload({ only: ["<prop>"] }), refresh: () => router.reload() })` hook in `web/src/lib/`.
-   - `spa`: a `useStream` hook calling `queryClient.invalidateQueries(…)`.
 6. **Tests** (`tests/app/<plural>_test.rs` and `kernel_pubsub_test.rs` for the first channel): the cases in [realtime.md#testing](../guides/realtime.md#testing). Use `open_stream`, `poll_once` and `next_event`, never sleeps.
 7. **Real-browser smoke:** two contexts. One watches the page, the other makes the change, and the watcher sees it without a reload. Repeat after a Back/Forward on the watcher ([test-standards §9](../guides/test-standards.md#9-real-browser-smoke)).
 
@@ -67,14 +65,14 @@ Implements [guides/channels.md](../guides/channels.md).
    - `src/channels/mod.rs`: the `socket`, `socket_sse`, `socket_poll_open`, `socket_poll` and `socket_send` handlers (via `SessionAndUser`), `member_for(user, session)`, the `AppRoom` enum with `impl Room` (typed `In`/`Out`), and `impl Channels for AppState` (`authorize` + `session_valid`);
    - the routes `/socket`, `/socket/sse`, `/socket/sse/{conn}`, `/socket/poll`, `/socket/poll/{conn}` (GET+POST), `paths::socket()`, and `ROUTES` rows with `Access::User`;
    - session revocation: `session::destroy`/`destroy_all_for_user` write the `member:<id>` signal; `hub.watch_revocations(..)` and `hub.log_frames(..)` in `AppState::new`; `APP_REALTIME_REVALIDATE_SECS` and `APP_REALTIME_TRANSPORTS` in `Config`;
-   - `static/channels.js` (htmx), loaded in the layout before `app.js`, or `web/src/lib/socket.ts` (TS modes, typed by the rooms' exported `In`/`Out`);
+   - `static/channels.js` (htmx), loaded in the layout before `app.js`;
    - `/dev/sockets` with its tab (transport column and frame log);
    - `Ws` (offrails.v1), `serve`, `session_cookie` and `session_for` in `tests/app/support.rs`, plus `tests/app/wire_test.rs` (conformance and security, once per app).
 3. **This room:**
    - **data:** a migration and model for anything durable (messages), with a `(parent_id, id)` index for replay;
    - **room code** in `src/channels/<topic>_room.rs`:
      - state (the newest N items in a `VecDeque`, and a `complete` flag);
-     - typed `In` / `Out` enums (`#[serde(tag = "event", content = "data")]`, plus `TS` in TS modes);
+     - typed `In` / `Out` enums (`#[serde(tag = "event", content = "data")]`, plus `TS` when an island uses the room);
      - `load`, `joined` (from memory when it covers `since`), `joined_from_db`, both returning `Joined { data, replay: (seq, Out), gap }`;
      - `handle_in(msg: In)`, in this order: rate limit → validate → **insert** → memory → `out.emit(row_id, Out::…)` → reply; errors are `Rejection { code, message }`;
    - **wiring:**

@@ -61,7 +61,7 @@ The binary embeds the `migration` crate. The Docker entrypoint (`bin/docker-entr
 |-------------------------------|-----------|
 | `rails new`                   | `interview.md`, then `generators/new.md` |
 | `bin/setup`                   | `bin/setup` (installs tools, creates `.env` from `.env.example`, `db setup`) |
-| `bin/dev`                     | `bin/dev`: `cargo watch` rebuild + restart, Tailwind `--watch` (`htmx`) or Vite (`inertia`/`spa`), and open tabs reload themselves (`static/dev-reload.js` polls `/dev/reload`) ([hot reload](guides/dev-tools.md#hot-reload)). HTTPS only with a trusted certificate (mkcert), else plain http; it prints the URL to open ([HTTPS in development](guides/dev-tools.md#https-in-development)) |
+| `bin/dev`                     | `bin/dev`: `cargo watch` rebuild + restart, Tailwind `--watch` (and `vite build --watch` with islands), and open tabs reload themselves (`static/dev-reload.js` polls `/dev/reload`) ([hot reload](guides/dev-tools.md#hot-reload)). HTTPS only with a trusted certificate (mkcert), else plain http; it prints the URL to open ([HTTPS in development](guides/dev-tools.md#https-in-development)) |
 | `rails s`                     | `cargo run -- serve` |
 | `rails c`                     | No REPL. Write `src/tasks/<name>.rs` and run `cargo run -- task <name>` |
 | `rails dbconsole`             | `cargo run -- db console` |
@@ -78,7 +78,7 @@ The binary embeds the `migration` crate. The Docker entrypoint (`bin/docker-entr
 | `rubocop`                     | `cargo fmt --check && cargo clippy --all-targets -- -D warnings` |
 | (none: specs ↔ code gates)    | `sh .offrails/tools/offrails-check` or `offrails check`: header consistency, every AC cited by a real test, Security-table tests exist, how access is decided (`ACCESS`) and its suites, no unscoped lookups, no advisory exception past its recheck date, `.env.example` complete, 64-bit ids, tests that can run on Postgres, development bound to this machine with a Host check. Exit 1 on any `FAIL`; runs in CI ([workflow](workflow.md#definition-of-done)) |
 | `brakeman`                    | `guides/security.md` checklist (+ optional `cargo audit`) |
-| `rails assets:precompile`     | `htmx`: `bin/tailwindcss -i assets/app.css -o static/app.css --minify`. `inertia`/`spa`: `pnpm --dir web build` |
+| `rails assets:precompile`     | `bin/tailwindcss -i assets/app.css -o static/app.css --minify`; islands also `pnpm --dir web build` |
 | `yarn test`                   | `pnpm --dir web test --run` (Vitest) |
 | `kamal deploy` / `fly deploy` | see `guides/deployment.md` |
 

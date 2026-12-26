@@ -32,7 +32,7 @@ We take the best ideas of two great ecosystems and bring them together in one st
   - multi-node clustering and "let it crash" supervision;
   - Ecto's explicit data layer (no callbacks);
   - the pending-migrations page.
-- **And also:** htmx, Inertia.js, Tailwind, shadcn-style owned components, and end-to-end types from Rust to TypeScript.
+- **And also:** htmx, Svelte islands, Tailwind, owned components, and end-to-end types from Rust to TypeScript.
 
 [`RAILS_MAP.md`](RAILS_MAP.md) maps every Rails concept to its Off Rails equivalent, plus a [Borrowed from Phoenix / Elixir](RAILS_MAP.md#borrowed-from-phoenix--elixir) section.
 
@@ -81,7 +81,7 @@ Then, in an empty directory:
 /offrails:new bookshelf: people track the books they've read and review them
 ```
 
-The agent interviews you first (accounts? who owns data? htmx or React? where will it run?), using recommended defaults so you can just say "you decide". It confirms a plan, then builds. The skills also trigger on plain requests ("make me a new Rust web app…").
+The agent interviews you first (accounts? who owns data? API for other programs? where will it run?), using recommended defaults so you can just say "you decide". It confirms a plan, then builds. The skills also trigger on plain requests ("make me a new Rust web app…").
 
 | Skill | Rails equivalent | What it does |
 |-------|------------------|--------------|
@@ -189,12 +189,10 @@ Installed plugins update only when the version changes.
 
 Axum on hyper (the binary *is* the web server: HTTP/1.1 + HTTP/2, no app server or nginx needed) · Tokio · SeaORM (**SQLite locally, Postgres in production, same code**) · Tailwind · a frontend mode chosen at birth:
 
-- **`htmx`** (default): Askama (compile-time checked templates) + htmx. No Node. Optional React or Svelte islands.
-- **`inertia`**: React or **Svelte** pages with Rails-style server routing, via a generated Inertia adapter. The default when you want a JS UI.
-- **`spa`**: a Vite SPA (React Router or SvelteKit in SPA mode) + a JSON API.
-- **`api`**: no UI, for mobile backends and public APIs (in progress).
+- **`htmx`** (default): Askama (compile-time checked templates) + htmx. No Node. Optional Svelte islands for rich widgets.
+- **`api`**: no UI, for mobile backends and public APIs.
 
-`UI_LIBRARY: react | svelte` picks the JS library. Props and API types are generated from Rust by `ts-rs`, so the type chain runs from the database to the browser.
+Island props and API types are generated from Rust by `ts-rs`, so the type chain runs from the database to the browser.
 
 Plus a database-backed job queue, cache and pub/sub (the "Solid trifecta") · lettre · object_store · tracing · one binary, one Docker image.
 

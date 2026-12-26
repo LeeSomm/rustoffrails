@@ -12,7 +12,7 @@ Only for Rust off Rails apps (a `.offrails/` directory exists).
 2. Run `cargo offrails verify --full` (apps before 0.7.2 have no `verify`: run `sh .offrails/tools/offrails-check`, then every command in `.offrails/workflow.md#definition-of-done` for that mode, in order). It runs `offrails-check`, fmt, the CSS, clippy, both suites, coverage (§5 of test-standards, the SQLite run instrumented), cargo-deny, gitleaks, routes and the TS checks in parallel, and prints one line per step. Every `FAIL` line is a failure; every `skip` line is said in the report. `offrails-check` covers the header, AC traceability, Security-table tests, the tenancy suites and unscoped lookups mechanically, so don't re-judge those by eye. With a running app (`bin/dev`), pass `BASE=<its URL>` so the browser smoke runs too.
 3. Fix failures per "When something fails" in `workflow.md`, then rerun: `cargo nextest run <test>` for one test, `cargo offrails verify` (fast) while fixing, `--full` once more at the end.
 4. The gates no command proves, from `.offrails/guides/test-standards.md`:
-   - **frontend coverage** in TS modes;
+   - **frontend coverage** with islands;
    - **accessibility** (§10): axe on every route in light and dark, desktop and mobile (apps with a UI);
    - with `$ARGUMENTS` containing `--deep`, also **mutation testing** (§5).
 5. Walk the checklist under the commands, running each item's command, and check it against the diff (`git diff`, plus untracked files). Also check that the change added the tests its archetype requires (test-standards §2–4).

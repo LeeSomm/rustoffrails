@@ -71,7 +71,7 @@ pub enum PostStatus {
 
 /// Untrusted input. This struct IS the permit list. All strings so bad input can be re-rendered.
 #[derive(Debug, Default, Clone, Deserialize, Serialize)]
-// inertia/spa modes: also derive ts_rs::TS with #[ts(export)]
+// used by an island: also derive ts_rs::TS with #[ts(export)]
 pub struct PostParams {
     #[serde(default)] pub title: String,
     #[serde(default)] pub body: String,
@@ -199,7 +199,7 @@ An app that already has raw lookups when it declares `ACCESS: permissions` recor
 **Mechanical checks** (`ACCESS: owner`):
 
 1. **The compiler:** raw `find`/`destroy` are model-private.
-2. **`tests/app/guard_test.rs`:** reads `src/controllers`, `src/channels`, `src/graphql` and `src/api`, and fails on `RequireUser(_`, `ApiUser(_`, `::find(`, `::destroy(`, `::all(`, `::find_system(` and `Entity::find` on any line without the `// unscoped:` marker. Template: [test-standards §4](test-standards.md#4-tenant-isolation-suite-every-app-with-accounts).
+2. **`tests/app/guard_test.rs`:** reads `src/controllers`, `src/channels` and `src/api`, and fails on `RequireUser(_`, `ApiUser(_`, `::find(`, `::destroy(`, `::all(`, `::find_system(` and `Entity::find` on any line without the `// unscoped:` marker. Template: [test-standards §4](test-standards.md#4-tenant-isolation-suite-every-app-with-accounts).
 3. **`tests/app/tenancy_test.rs`:** requests every id-taking route in `ROUTES` with another tenant's ids ([test-standards §4](test-standards.md#4-tenant-isolation-suite-every-app-with-accounts)).
 4. **`offrails check`** fails when `ACCESS` is `owner` and either test file is missing ([cli](../cli.md)).
 
@@ -224,8 +224,8 @@ Enqueuing inside the transaction gives you `after_commit` semantics for free: if
 Shared helpers in `src/models/mod.rs`:
 
 ```rust
-#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]   // inertia/spa: + ts_rs::TS (#[ts(export)])
-pub struct Errors(pub std::collections::BTreeMap<String, Vec<String>>);   // Deserialize: inertia round-trips it through the `_errors` cookie
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]   // islands: + ts_rs::TS (#[ts(export)])
+pub struct Errors(pub std::collections::BTreeMap<String, Vec<String>>);
 
 impl Errors {
     pub fn add(&mut self, field: &str, msg: &str);

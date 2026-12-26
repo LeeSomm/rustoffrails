@@ -101,7 +101,7 @@ Before 0.7.3 the same command wrote one big file each (`src/controllers/posts.rs
 
 ## Rules
 
-1. **Check `FRONTEND_MODE`.** `resource`, `controller` and `page` write htmx pages and refuse other modes (follow [scaffold.md](scaffold.md)'s mode branch by hand); `model`, `migration`, `api`, `job`, `mailer`, `channel` and `test` work in every mode.
+1. **Check `FRONTEND_MODE`.** `resource`, `controller` and `page` write htmx pages and refuse `api` mode (follow [scaffold.md](scaffold.md)'s mode branch by hand); `model`, `migration`, `api`, `job`, `mailer`, `channel` and `test` work in every mode.
 2. **Spec first; then a snippet, a generator, or the guides; then customize.** Generated tests prove the generic contract (happy paths, validation, sign-in, tenancy, escaping, N+1); the spec's acceptance criteria are yours to add and cite (`/// AC-posts-1`).
 3. **Commit after each generator run**, before you change anything: the generated code is then one commit and your edits another (review, revert and `destroy` stay simple).
 4. **Never edit `docs/generated.toml`.** Edit the generated files freely: destroy then keeps them and says so.

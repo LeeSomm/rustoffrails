@@ -34,13 +34,11 @@ Rails asked its questions through `rails new` flags. Off Rails asks them in conv
 
 1. **Frontend:**
    a) `htmx`: server-rendered HTML, minimal JavaScript, fastest to build and change (Recommended)
-   b) `inertia`: React or Svelte + TypeScript pages, still with Rails-style server routing and controllers (pick this if you want a JS UI)
-   c) `spa`: separate single-page app + JSON API (pick only if the UI must be a standalone app)
-   d) `api`: no UI at all, only an API for other programs (mobile apps, partners, scripts), like `rails new --api`
+   b) `api`: no UI at all, only an API for other programs (mobile apps, partners, scripts), like `rails new --api`
 
-   **API for other programs** (fold into the same message; ask when the answer is `api`, or when the description mentions a mobile app, partners, integrations or "an API"): a) None (Recommended for UI apps) b) REST + OpenAPI (Recommended for `api`) c) GraphQL d) Both. Record it as `API: none | rest | graphql | both` ([api](guides/api.md)). `api` mode never records `none`.
+   **API for other programs** (fold into the same message; ask when the answer is `api`, or when the description mentions a mobile app, partners, integrations or "an API"): a) None (Recommended for UI apps) b) REST + OpenAPI (always for `api`). Record it as `API: none | rest` ([api](guides/api.md)). `api` mode never records `none`.
 
-   **UI library** (ask only when the answer is `inertia`, `spa`, or htmx with islands; fold it into the same message): a) React (Recommended: the largest ecosystem) b) Svelte (smaller bundles, less code). Record it as `UI_LIBRARY`. If the human names a library while answering the frontend question ("Svelte please"), don't ask again.
+   **Islands** aren't a question. When a feature needs a rich widget htmx can't do (an editor, a canvas, complex drag-and-drop), set `ISLANDS: yes` and `UI_LIBRARY: svelte`, and say so in the plan ([frontend-svelte](guides/frontend-svelte.md)).
 2. **Production database:**
    a) Postgres, managed by the host (Recommended)
    b) SQLite on the server's disk (single server, cheapest, Rails 8 style)

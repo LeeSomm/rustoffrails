@@ -19,10 +19,10 @@ Before building anything new, run the relevant part of [`interview.md`](intervie
             feature, one marked line per shared spot); commit right after a generator or snippet
             run; `cargo run -- db migrate`; prove rollback
 4. MODEL    customize the `// APP:` lines: validation rules, scopes the spec names, side effects
-            (inertia/spa: derive TS on Params + view props; tests export them)
+            (islands: derive TS on the props structs; tests export them)
 5. TEST     failing tests for the acceptance criteria, next to the generated ones
 6. BUILD    controller, routes, views (templates from the component kit, components/ui.html, in a
-            layout / Inertia pages / SPA routes), jobs, mailers
+            layout), jobs, mailers
 7. CHECK    cargo check → fix → repeat (the compiler is your pair); one test: cargo nextest run <name>
             running app: bin/dev rebuilds, restarts and reloads open tabs on save;
             ask it before guessing: curl -s $URL/dev/introspect.json (migrations, css, realtime, url)
@@ -84,7 +84,7 @@ sh .offrails/tools/offrails-check                   # header, every AC cited, Se
 cargo llvm-cov nextest --summary-only --ignore-filename-regex 'src/main\.rs$' --fail-under-lines 80   # test-standards.md §5: ≥ 80% lines overall, ≥ 90% for src/models and src/policies
 cargo deny check                                    # advisories, licenses, banned crates, sources (guides/security.md#automated-enforcement)
 gitleaks git . --redact --no-banner                 # secrets anywhere in history (.gitleaks.toml)
-pnpm --dir web exec biome check . && pnpm --dir web typecheck && pnpm --dir web test --run && pnpm --dir web build && pnpm --dir web audit --prod   # TS modes; React: `tsc -b` (never `tsc --noEmit`); Svelte: svelte-check
+pnpm --dir web exec biome check . && pnpm --dir web typecheck && pnpm --dir web test --run && pnpm --dir web build && pnpm --dir web audit --prod   # islands
 ```
 
 **Postgres on another port:** if 5432 is taken (another app's Postgres, a native install), never stop it: run the compose `db` service elsewhere with `DB_PORT=54329 podman-compose up -d db` and test with `DB_PORT=54329` (or set `TEST_DATABASE_URL` to any Postgres you may create databases in; the suite makes a template and one reusable slot per concurrent test). Check first with `lsof -nP -iTCP:5432 -sTCP:LISTEN`.
@@ -93,12 +93,12 @@ Plus, each with the command that proves it (paste its output, or say which item 
 
 | Check | Command (prints nothing / exits 0 when it passes) |
 |-------|---------------------------------------------------|
-| Accessibility, apps with a UI: zero violations on every route, light **and** dark, desktop and mobile ([test-standards §10](guides/test-standards.md#10-accessibility-wcag-22-aa-in-every-theme)) | `pnpm --dir web exec playwright test a11y` (TS modes) · `pnpm --dir tests/e2e exec playwright test a11y` (htmx), against a running app |
+| Accessibility, apps with a UI: zero violations on every route, light **and** dark, desktop and mobile ([test-standards §10](guides/test-standards.md#10-accessibility-wcag-22-aa-in-every-theme)) | `pnpm --dir web exec playwright test a11y` (islands) · `pnpm --dir tests/e2e exec playwright test a11y` (htmx), against a running app |
 | Every `AC-<feature>-<n>` has a test citing it; ticked only when that test passes on both databases | `sh .offrails/tools/offrails-check` (the `[ac]` lines) |
 | New migrations roll back cleanly | `cargo run -- db rollback --steps <n> && cargo run -- db migrate` |
 | No `unwrap()`/`expect()` outside tests and startup | `cargo clippy -q --lib --bins -- -W clippy::unwrap_used -W clippy::expect_used` (non-test code only); every hit is startup code with a message saying why it can't fail |
 | No raw SQL outside `src/kernel/` and logged escape hatches | `grep -rn -e 'Statement::from_string' -e 'execute_unprepared' src/ \| grep -v '^src/kernel/'` |
-| (inertia/spa) `web/src/types/` untouched by hand; no TS type duplicates a Rust type | `cargo test --lib export_bindings && git diff --exit-code web/src/types/` |
+| (islands) `web/src/types/` untouched by hand; no TS type duplicates a Rust type | `cargo test --lib export_bindings && git diff --exit-code web/src/types/` |
 | No `todo!()`, `unimplemented!()`, or `// TODO` without a linked spec "Open question" | `grep -rn -e 'todo!(' -e 'unimplemented!(' -e '// TODO' src/ web/src/ 2>/dev/null` |
 | New routes are in `docs/routes.md` | `cargo run -- routes && git diff --exit-code docs/routes.md` |
 | New env vars are in `.env.example` (commented out is fine), `Config` and the deploy config | `sh .offrails/tools/offrails-check` (`[env]`: every `"SCREAMING_SNAKE"` literal in `src/config.rs`, however it's read, must be in `.env.example`); the deploy config by hand |

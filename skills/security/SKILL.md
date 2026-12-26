@@ -22,7 +22,7 @@ You are the app's adversary. Assume every input is hostile, every client is scri
 3. **Run the scanners** (install them if missing; report versions):
    - `cargo deny check` for advisories, licenses, bans and duplicate sources;
    - a secret scan of git history and the working tree (`gitleaks git .` and `gitleaks dir .`; gitleaks 8.30+);
-   - `pnpm audit --prod` in TS modes;
+   - `pnpm audit --prod` with islands;
    - the **ZAP baseline** against the release build running locally with `APP_ENV=production` (`podman run … zaproxy … zap-baseline.py -t http://host.containers.internal:$PORT`, or `host.docker.internal` with Docker; development binds 127.0.0.1 and refuses that `Host`, see `.offrails/guides/testing.md` CI). Treat every WARN as a finding until it's triaged.
 4. **Verify the response hardening live** (curl every response class: HTML page, JSON, SSE, WebSocket upgrade, kernel page, error page, static asset, redirect):
    - a strict CSP with no `unsafe-inline` or `unsafe-eval`, `frame-ancestors 'none'`, `base-uri 'self'` and `form-action 'self'`;

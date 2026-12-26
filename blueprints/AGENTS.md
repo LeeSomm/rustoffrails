@@ -5,10 +5,10 @@
 ```
 APP:            {{app_name}}
 FRAMEWORK:      Rust off Rails {{version}} (.offrails/, vendored {{date}})
-FRONTEND_MODE:  {{htmx | inertia | spa | api}}
-UI_LIBRARY:     {{react | svelte | none}}   (none = no JS UI: htmx without islands, or api)
+FRONTEND_MODE:  {{htmx | api}}
+UI_LIBRARY:     {{svelte | none}}   (svelte with ISLANDS: yes, else none)
 ISLANDS:        {{yes | no}}
-API:            {{none | rest | graphql | both}}   (a versioned API for other programs; api mode is never none)
+API:            {{none | rest}}   (a versioned API for other programs; api mode is never none)
 DEV_DATABASE:   sqlite (storage/development.sqlite3)
 PROD_DATABASE:  {{postgres | sqlite}}
 DEPLOY_TARGET:  {{later | fly | kamal | railway | render}}
@@ -40,7 +40,7 @@ Each line is a mistake an agent shipped. The check that catches it is in parenth
 
 1. **Read `.offrails/AGENTS.md` now**, then follow its load order. It overrides your general habits.
 2. **The human writes no code.** Their intent lives in `product/`. Update the spec before you build, and ask questions per `.offrails/interview.md`.
-3. Follow only the `FRONTEND_MODE` branch of each guide, and the `UI_LIBRARY` branch of the JS guides.
+3. Follow only the `FRONTEND_MODE` branch of each guide; `.offrails/guides/frontend-svelte.md` only with `ISLANDS: yes`.
 4. Done means `.offrails/workflow.md#definition-of-done`, green, with each item's command run. Start with `sh .offrails/tools/offrails-check`.
 5. Log decisions not covered by `.offrails/` in `docs/decisions.md`; supersede, never edit.
 6. **Start app code from a snippet or a generator (both tested, both yours once copied); hand-write the rest.** `cargo offrails snippets` (`snippet show <name>` to read one), `cargo offrails g --help`; neither is mandatory. Commit after each run, then edit. Keep a feature in its own small files, and mark each line it adds to a shared file with its name (`// posts`).
@@ -49,7 +49,7 @@ Each line is a mistake an agent shipped. The check that catches it is in parenth
 
 ```sh
 bin/setup                      # first run
-bin/dev                        # develop: open the URL it prints (https + HTTP/2 with mkcert, else http){{TS modes only: ", or :5173 via Vite"; htmx: nothing}}; tabs reload on save
+bin/dev                        # develop: open the URL it prints (https + HTTP/2 with mkcert, else http); tabs reload on save
 sh .offrails/tools/offrails-check   # mechanical gates: header, specs ↔ tests, tenancy, scoped lookups
 cargo offrails verify          # after each slice: fmt, CSS, clippy, one build, SQLite + Postgres suites at once
 cargo offrails verify --full   # before saying done: + offrails-check, coverage, deny, gitleaks, routes, browser smokes incl. every page after a boosted link, and prove (BASE=…)

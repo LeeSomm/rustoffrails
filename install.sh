@@ -314,9 +314,9 @@ if have podman; then ok "Podman $(podman --version 2>/dev/null | sed 's/^podman 
 elif have docker; then ok "Docker $(docker --version 2>/dev/null | sed 's/^Docker version //; s/,.*//')"; else note "Podman not found: optional (local Postgres, image builds); Docker works too"; fi
 if have node; then
   nv=$(node --version 2>/dev/null | sed 's/^v//'); major=${nv%%.*}
-  if [ "${major:-0}" -ge 24 ] 2>/dev/null; then ok "Node $nv"; else warn "Node $nv: inertia/spa/islands apps need Node 24 LTS"; fi
+  if [ "${major:-0}" -ge 24 ] 2>/dev/null; then ok "Node $nv"; else warn "Node $nv: apps with islands need Node 24 LTS"; fi
 else
-  note "Node not found: only needed for inertia/spa/islands apps (Node 24 LTS)"
+  note "Node not found: only needed for apps with islands (Node 24 LTS)"
 fi
 if have pnpm; then ok "pnpm $(pnpm --version 2>/dev/null)"; else note "pnpm not found: comes with Node via 'corepack enable pnpm' (only for JS frontends)"; fi
 

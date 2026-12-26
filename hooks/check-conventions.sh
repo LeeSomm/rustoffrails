@@ -39,11 +39,6 @@ case "$file" in
       problems+=("SECURITY: inline <script> or on* handler attribute. The CSP forbids inline script; move it to static/app.js (guides/security.md).")
     fi
     ;;
-  web/src/*.tsx|web/src/**/*.tsx|web/src/*.jsx|web/src/**/*.jsx)
-    if grep -n 'dangerouslySetInnerHTML' "$path" >/dev/null; then
-      problems+=("SECURITY: dangerouslySetInnerHTML. Render text, or pass server-sanitized HTML from a ts-rs type named *Html (guides/security.md).")
-    fi
-    ;;
   web/src/*.svelte|web/src/**/*.svelte)
     if grep -n '{@html' "$path" >/dev/null; then
       problems+=("SECURITY: Svelte {@html} disables escaping. Only for server-sanitized HTML (guides/security.md).")
@@ -86,7 +81,7 @@ case "$file" in
 esac
 
 case "$file" in
-  web/src/*.ts|web/src/*.tsx|web/src/**/*.ts|web/src/**/*.tsx)
+  web/src/*.ts|web/src/**/*.ts|web/src/*.svelte|web/src/**/*.svelte)
     if grep -nE "from ['\"](axios|ky|redux|zustand|mobx)" "$path" >/dev/null; then
       problems+=("Banned JS package imported (stack.md#banned).")
     fi

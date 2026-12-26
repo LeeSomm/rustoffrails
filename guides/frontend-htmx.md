@@ -235,7 +235,7 @@ pub async fn cache_headers(req: Request, next: Next) -> Response;   // middlewar
 | `serve` at boot | Development: one `warn!` with the reason and the fix: `CSS not built: run bin/dev, or bin/tailwindcss -i assets/app.css -o static/app.css`. **Production: boot fails** with the same message (the Docker image builds the CSS, so this means a broken build) |
 | Every page (development) | `Ctx.css_warning` (set by the `Ctx` extractor only when `env == development`) renders a banner at the top of the layout. It's readable even unstyled, because it's plain text first in `<main>` |
 
-Tests: a unit test (tempdir) for missing, empty and built (including an old mtime, which must not warn); an integration test that the banner follows `app_css_problem()` and never appears in production. TS modes mirror this for Vite in [frontend-inertia](frontend-inertia.md): development shows a banner when the Vite dev server isn't reachable, and production boot fails when `web/dist/.vite/manifest.json` is missing.
+Tests: a unit test (tempdir) for missing, empty and built (including an old mtime, which must not warn); an integration test that the banner follows `app_css_problem()` and never appears in production. With islands, production boot also fails when `web/dist/.vite/manifest.json` is missing.
 
 ## Instant navigation for content sites (optional recipe)
 
@@ -257,54 +257,17 @@ For public, mostly-read sites (docs, marketing, blogs) where every visitor sees 
 
 ## Islands
 
-For the rare rich widget (editor, canvas, complex drag-and-drop), mount a React or Svelte component inside an htmx page. Set `ISLANDS: yes` and `UI_LIBRARY` in the app's `AGENTS.md`. This section is the React version; for Svelte islands (same contract, `mount()`/`unmount()` from `svelte`), see [frontend-svelte#islands](frontend-svelte.md#islands).
+For the rare rich widget (editor, canvas, complex drag-and-drop), mount a Svelte component inside an htmx page. Set `ISLANDS: yes` and `UI_LIBRARY: svelte` in the app's `AGENTS.md`. This section is the contract with the page; `web/` itself (setup, types, `mount.ts`, tests) is in [frontend-svelte](frontend-svelte.md).
 
-- `web/` is a Vite project set up like [frontend-inertia.md](frontend-inertia.md)'s "Vite wiring" (cleanup, Biome, `tsconfig`, `tsc -b`) but with only `react`, `react-dom` and the test packages: no Inertia, no `@tailwindcss/vite` (the standalone CLI styles islands through `@source "../web/src/islands"`).
-- **One entry:** `build: { manifest: true, rolldownOptions: { input: "src/islands/mount.tsx" } }`. Each island is `web/src/islands/<Name>.tsx` with a default export, and becomes its own lazy chunk through `import.meta.glob("./*.tsx")` in `mount.tsx`, so pages only download the islands they use.
+- **One entry:** `web/src/islands/mount.ts`. Each island is `web/src/islands/<Name>.svelte` and becomes its own lazy chunk, so pages only download the islands they use.
 - Markup: `<div data-island="Editor" data-props="{{ props_json }}"></div>`. `props_json` is `serde_json::to_string` of a `#[derive(Serialize, TS)]` struct in `src/views/`, HTML-attribute-escaped by Askama (never `|safe`).
-- `web/src/islands/mount.tsx` (verified to type-check and build):
-
-```tsx
-import type { ComponentType } from "react";
-import { createRoot, type Root } from "react-dom/client";
-
-const islands = import.meta.glob<{ default: ComponentType<Record<string, unknown>> }>("./*.tsx");
-const roots = new Map<Element, Root>();
-
-async function mountAll(scope: ParentNode = document) {
-  for (const el of scope.querySelectorAll<HTMLElement>("[data-island]")) {
-    if (roots.has(el)) continue;
-    const load = islands[`./${el.dataset.island}.tsx`];
-    if (!load) throw new Error(`Unknown island: ${el.dataset.island}`);
-    const { default: Island } = await load();
-    const root = createRoot(el);
-    root.render(<Island {...JSON.parse(el.dataset.props ?? "{}")} />);
-    roots.set(el, root);
-  }
-}
-
-function unmountWithin(scope: Element) {
-  for (const [el, root] of roots) {
-    if (scope.contains(el)) {
-      root.unmount();
-      roots.delete(el);
-    }
-  }
-}
-
-document.addEventListener("DOMContentLoaded", () => void mountAll());
-document.addEventListener("htmx:afterSwap", (e) => void mountAll(e.target as Element));
-document.addEventListener("htmx:beforeSwap", (e) => unmountWithin(e.target as Element));
-```
-
-- `kernel/assets.rs` reads `web/dist/.vite/manifest.json` for `src/islands/mount.tsx` (`file`, plus `css` if any) and emits one `<script type="module">`. Lazy island chunks load themselves. **The same in development:** `/assets/*` serves `web/dist/assets/` and the manifest is re-read per request in development only.
+- `mount.ts` mounts on `DOMContentLoaded` and `htmx:afterSwap`, and unmounts on `htmx:beforeSwap` ([the code](frontend-svelte.md#islands)).
+- `kernel/assets.rs` reads `web/dist/.vite/manifest.json` for `src/islands/mount.ts` (`file`, plus `css` if any) and emits one `<script type="module">`. Lazy island chunks load themselves. **The same in development:** `/assets/*` serves `web/dist/assets/` and the manifest is re-read per request in development only.
 - **Development loop: `vite build --watch`, not the Vite dev server.** `bin/dev` runs `pnpm --dir web exec vite build --watch --mode development` next to Tailwind's watch, and you reload the page after an island change. Decided because:
-  - **the dev CSP stays the production CSP.** The dev server needs `http://localhost:5173` in `script-src`/`style-src`/`connect-src`, `ws://localhost:5173` and `'unsafe-inline'` styles ([security](security.md)); with islands the rest of the app is server-rendered htmx, so that loosening would cover every page to speed up one widget, and CSP bugs would only show in production;
+  - **the dev CSP stays the production CSP.** The dev server needs `http://localhost:5173` in `script-src`/`style-src`/`connect-src`, `ws://localhost:5173` and `'unsafe-inline'` styles; with islands the rest of the app is server-rendered htmx, so that loosening would cover every page to speed up one widget, and CSP bugs would only show in production;
   - **one origin, one scheme:** the URL `bin/dev` prints (HTTPS + HTTP/2 with a trusted certificate, [realtime](realtime.md#many-tabs-stall-http11-vs-http2)); a second plain-http origin on :5173 brings mixed-content and certificate questions for no gain;
   - **one code path.** Dev and production both read the manifest, so the path that ships is the path you test;
   - **the cost is small:** islands are a few widgets, a rebuild takes about a second, and HMR state preservation matters little for them.
-
-  `inertia` and `spa` keep the Vite dev server: there the whole UI is JS and HMR pays for the dev-only CSP additions.
 - Islands talk to the server through JSON endpoints under `/api` (`controllers.md#json-api`).
 
 ## Gotchas agents get wrong

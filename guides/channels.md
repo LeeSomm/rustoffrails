@@ -23,7 +23,7 @@
 | Phoenix.PubSub | the hub's per-topic `broadcast` channel (in-process) + `NOTIFY` between nodes |
 | Phoenix.Presence | `Hub::track` / `untrack`; `presence` frames (`here`, then `joins`/`leaves`) |
 | Registry / Horde / libcluster | `kernel/cluster.rs`: `cluster_nodes` heartbeats + rendezvous hashing over Postgres |
-| phoenix.js | `static/channels.js` (htmx) / `web/src/lib/socket.ts` (TS modes, typed) |
+| phoenix.js | `static/channels.js` |
 | LiveDashboard sockets page | `/dev/sockets`, with a live decoded frame log |
 
 ## When to use which
@@ -115,20 +115,20 @@ A room declares what clients may send and what it emits, as serde-tagged enums. 
 
 ```rust
 // src/channels/book_room.rs
-#[derive(Debug, Deserialize)]                            // TS modes: also #[derive(TS)]
+#[derive(Debug, Deserialize)]                            // used by an island: also #[derive(TS)]
 #[serde(tag = "event", content = "data", rename_all = "snake_case")]
 pub enum BookIn {
     Post(MessageParams),                                 // {"event":"post","data":{"body":"…"}}
 }
 
-#[derive(Clone, Debug, Serialize)]                       // TS modes: also #[derive(TS)]
+#[derive(Clone, Debug, Serialize)]                       // used by an island: also #[derive(TS)]
 #[serde(tag = "event", content = "data", rename_all = "snake_case")]
 pub enum BookOut {
     Message(MessageJson),                                // {"event":"message","data":{…}}
 }
 ```
 
-In TS modes both enums derive `TS` (exported to `web/src/types/`), and `web/src/lib/socket.ts` is generic over them, so a typo in an event name or a field is a `tsc` error on the client and a compile error on the server. In htmx mode `static/channels.js` stays small and untyped but speaks the same protocol.
+`static/channels.js` is small and untyped but speaks the same protocol. When an island uses the room, both enums also derive `TS` (exported to `web/src/types/`), so a typo in an event name or a field is a type error there and a compile error on the server.
 
 ## The hub (`kernel/hub.rs`)
 
@@ -356,7 +356,7 @@ impl Channels for AppState {
 
 ## The JS client
 
-`static/channels.js` (htmx mode; loaded in the layout before `app.js`) defines `window.OffRails = { Connection, Presence, transports, socket() }`. TS modes put the same code, typed by the room's exported `In`/`Out` types, in `web/src/lib/socket.ts`.
+`static/channels.js` (loaded in the layout before `app.js`) defines `window.OffRails = { Connection, Presence, transports, socket() }`.
 
 ```js
 const ch = window.OffRails.socket().channel("book:7", { since: lastSeen });   // the cursor advances with every `seq`
@@ -385,7 +385,7 @@ addEventListener("offrails:revoked", () => (location.href = "/session/new"));  /
 For a page whose whole state many people watch (a Kanban board, a seating plan), the channel carries the state itself instead of "re-fetch" signals, so a change costs one small frame per watcher and **no re-fetch**. Measured by a peer: **10,000 watchers** on one board, delivery p50 **58–88 ms**, zero re-fetches (with the buffer settings above).
 
 1. **The join's `ok.data` is the starting point.** Joined **without** `since` (a fresh page): `data` is the full JSON snapshot plus the `seq` it reflects (`{"seq": 812, "board": {…}}`), read in one query, after subscribing (the join rule above). Joined **with** `since` (a reconnect): `data` holds only the current `seq`, followed by `replay` patches after `since`; `gap: true` (more missed than the room keeps) means the client discards its state and rejoins without `since` to get a snapshot.
-2. **Patches carry final state, not deltas.** A move is `{"event":"card_moved","seq":813,"data":{"card":7,"column":3,"order":[5,7,9]}}`: the column's **whole final order**, never "insert at index 2". The client applies every patch through **one pure reducer**, `(state, patch) → state`, which ignores any patch with `seq ≤ state.seq` and sets fields to the patch's values. It's idempotent: a replayed or duplicated patch changes nothing, and replay/live overlap is harmless. Unit-test the reducer alone (Vitest in TS modes, or a small `node --test` file): applying a patch twice equals once; an old `seq` is ignored; a move then the snapshot it produced give the same state.
+2. **Patches carry final state, not deltas.** A move is `{"event":"card_moved","seq":813,"data":{"card":7,"column":3,"order":[5,7,9]}}`: the column's **whole final order**, never "insert at index 2". The client applies every patch through **one pure reducer**, `(state, patch) → state`, which ignores any patch with `seq ≤ state.seq` and sets fields to the patch's values. It's idempotent: a replayed or duplicated patch changes nothing, and replay/live overlap is harmless. Unit-test the reducer alone (Vitest with islands, or a small `node --test` file): applying a patch twice equals once; an old `seq` is ignored; a move then the snapshot it produced give the same state.
 3. **Actions stay HTTP POSTs.** Creating, moving and editing go through the normal routes (authorization, CSRF, validation, the same `Errors` as forms), never `push` on the socket. The client applies its own change **optimistically** through the same reducer, and the channel's patch, which every watcher including the actor receives, **confirms** it: the server's final order wins. A failed POST rolls back by re-applying the last confirmed state.
 4. **While the socket is down, poll a JSON snapshot.** The client keeps showing its state, marks it stale, and polls `GET /boards/{id}.json` (the same snapshot as `ok.data`, same authorization) every few seconds until the socket reconnects; then it rejoins with its `since`. The page never goes silently stale and never reloads.
 
