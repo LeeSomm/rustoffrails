@@ -50,7 +50,7 @@ The date says when these versions were last built and tested, not when they were
 
 | Crate | Version | | Crate | Version |
 |-------|---------|-|-------|---------|
-| rustc / cargo | 1.99 | | sea-orm, sea-orm-migration, sea-orm-cli | 2.0.4 |
+| rustc / cargo | 1.100 | | sea-orm, sea-orm-migration, sea-orm-cli | 2.0.4 |
 | axum | 0.8.9 | | sea-query (via sea-orm) | 1.0.2 |
 | axum-extra | 0.12.7 | | sqlx (via sea-orm) | 0.9.1 |
 | tower / tower-http | 0.5.3 / 0.7.1 | | askama | 0.16.1 |

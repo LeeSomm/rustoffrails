@@ -29,8 +29,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0 }                  # the migration guard diffs against main
-      - uses: dtolnay/rust-toolchain@stable
-        with: { components: "rustfmt, clippy" }
+      - name: Rust, at the version in rust-toolchain.toml
+        run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:                                   # the build and clippy's own target dir (verify)
           workspaces: |
