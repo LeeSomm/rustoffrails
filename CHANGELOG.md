@@ -6,7 +6,7 @@ Each entry lists convention changes and what an existing app must do about them.
 
 Every release section has the same shape, in this order, because `tools/release/release.sh` copies it verbatim into the GitHub Release: **What's new** (4–6 plain bullets: what you can do now and why it matters), **Breaking changes** (what an existing app must act on, or "None."), **Upgrading** (a pointer to the ordered steps and [upgrade](generators/upgrade.md)), then **Full list of changes** (the detailed entries with their App migration notes). Subsections are `###`, so the release script's `## <version> (` heading match still finds the section's end.
 
-## Unreleased
+## 0.8.0 (2026-12-26)
 
 ### What's new
 
@@ -27,7 +27,23 @@ Every release section has the same shape, in this order, because `tools/release/
 
 ### Upgrading
 
-The entries below have the steps; [upgrade](generators/upgrade.md) is the whole procedure. Claude Code: remove the upstream marketplace and add `LeeSomm/rustoffrails`.
+**Once per machine that has upstream's version:** both marketplaces are called `offrails`, so remove the old one first.
+
+```sh
+claude plugin marketplace remove offrails
+claude plugin marketplace add LeeSomm/rustoffrails
+claude plugin install offrails@offrails
+curl -fsSL https://github.com/LeeSomm/rustoffrails/releases/latest/download/install.sh | sh   # the offrails command and ~/.offrails
+```
+
+**Upgrading an app to 0.8.0, in order** (the entries below have the Detect/Converge/Prove; [upgrade](generators/upgrade.md) is the whole procedure):
+
+1. Apps on 0.7.7 or older: the steps of each release in between first.
+2. The `ACCESS` line, then the access suite and its baseline when it says `permissions`.
+3. Whatever `sh .offrails/tools/offrails-check` still fails: citations, then advisories past their recheck date.
+4. `rust-toolchain.toml`, and the jobs part's one-line fix.
+5. Optional: Podman names, decisions by topic.
+6. `cargo offrails verify --full`.
 
 ### Full list of changes
 
