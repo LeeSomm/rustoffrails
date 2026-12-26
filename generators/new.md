@@ -17,7 +17,7 @@ The framework ships the app skeleton as real files: [`template/app/`](../templat
 - [ ] You know: the crate name (snake_case; make it distinctive, since other apps on the machine may be stopped by binary name), the product name (`config::APP_NAME`, human-readable), a one-line pitch, `FRONTEND_MODE`, `UI_LIBRARY`, `ISLANDS`, `API`, `PROD_DATABASE`, `DEPLOY_TARGET`, `ACCOUNTS`, `EMAIL`, and the parts.
 - [ ] Tools: `rustc`/`cargo` stable, `cargo-nextest` and `cargo-watch` (`cargo install --locked <name>` for any that are missing), `sea-orm-cli` (its major must match `sea-orm`'s) for later migrations. `sqlite3` is used by `app db console`.
 - [ ] TS modes (`inertia`/`spa`, or `ISLANDS: yes`): **Node 24 LTS** (22.22 is the hard floor) and pnpm via `corepack enable pnpm` ([stack](../stack.md#blessed-js-packages-inertia-spa-islands)). Any mode, for the optional browser smokes: Node ≥ 22.12.
-- [ ] Docker is optional. It's only needed to test Postgres locally and to check the image builds.
+- [ ] Podman (or Docker) is optional. It's only needed to test Postgres locally and to check the image builds.
 
 ## 1. Generate
 
@@ -70,7 +70,7 @@ Then `cargo run -q -- db migrate` (parts with tables; docs/routes.md is already 
 ## 5. Verify & report
 
 1. `bin/setup` (creates `.env`, builds the CSS, migrates and seeds the dev DB). Windows: [template → Windows](../template/README.md#windows).
-2. `cargo offrails verify --full` is green: the [Definition of Done](../workflow.md#definition-of-done), with `offrails-check`, on SQLite **and** Postgres at once. Without a local Postgres, run `docker run -d --name pg -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:<major>` first (verify finds it on 5432), or set `TEST_DATABASE_URL`. The first build compiles the whole stack (2–4 min on an M2; a second app on the same machine is no faster unless you opted into sccache, [testing](../guides/testing.md#build-speed)); after that, `cargo offrails verify` takes seconds.
+2. `cargo offrails verify --full` is green: the [Definition of Done](../workflow.md#definition-of-done), with `offrails-check`, on SQLite **and** Postgres at once. Without a local Postgres, run `podman run -d --name pg -e POSTGRES_PASSWORD=postgres -p 5432:5432 docker.io/library/postgres:<major>` first (verify finds it on 5432), or set `TEST_DATABASE_URL`. The first build compiles the whole stack (2–4 min on an M2; a second app on the same machine is no faster unless you opted into sccache, [testing](../guides/testing.md#build-speed)); after that, `cargo offrails verify` takes seconds.
 3. Prove the migrations are reversible on both databases: `cargo run -- db rollback --steps <n>` then `cargo run -- db migrate`. For Postgres, set `DATABASE_URL` to a scratch database.
 4. Run the app: `cargo run -- serve`, then:
    - `curl -i localhost:3000/up` returns 200;
@@ -82,7 +82,7 @@ Then `cargo run -q -- db migrate` (parts with tables; docs/routes.md is already 
 
    In `inertia`/`spa`, `bin/dev` runs Vite next to the server. Open `https://localhost:3000` (not :5173) and check that the browser console is clean. Then `pnpm --dir web build` and `APP_ENV=production … serve`: the shell links `/assets/…` from the manifest, and `/assets` responses are `immutable`.
 5. Optional, when Node ≥ 22.12 and Chrome are installed: `BASE=http://localhost:3000 bash .offrails/tools/browser-smoke/run.sh` ([dev-tools](../guides/dev-tools.md#browser-smoke)).
-6. If Docker is available: `docker compose up --build` from a clean checkout brings `app` and `db` to `healthy`, `curl localhost:3000/up` answers `ok`, then `docker compose down -v`.
+6. If Podman (or Docker) is available: `podman-compose up --build` from a clean checkout brings `app` and `db` to `healthy`, `curl localhost:3000/up` answers `ok`, then `podman-compose down -v`.
 7. `git add -A && git commit -m "new: <app_name> skeleton"`. This is the one commit you make unprompted, because it's the baseline.
 8. **Then build the features**, one vertical slice at a time, after the spec. Start each piece from a snippet or a generator when one fits (both tested, both yours once copied): `cargo offrails snippets` / `snippet show <name>` / `snippet add <name>` ([snippets](../template/snippets/README.md)), `cargo offrails g resource …` (or `model`, `controller`, `page`, `api`, `job`, `mailer`, `channel`; `cargo offrails g --help`; [generators](README.md)); commit after each run; hand-write the rest from the guides, in the same shape (small files per feature, one marked line per shared spot). Then the `// APP:` lines and the spec's tests.
 9. Tell the human, in product terms: what exists, which parts are in (and that more can be added any time), how to run it (`bin/setup && bin/dev`), that http://localhost:3000/dev has the dev tools (and the mailbox, jobs dashboard and dev dashboard when those parts are in), and what you'll build next from the plan.
@@ -176,7 +176,7 @@ After `cargo fmt --all`, none may trail code: `grep -rnE '[^[:space:]].*(//|\{#|
 | `bin/setup-tailwind`, `bin/setup` | Pinned Tailwind, verified download; first run: tools, `.env`, CSS, `db setup` |
 | `bin/dev` | HTTPS + HTTP/2 only with a locally trusted certificate (`bin/dev-cert`), else plain HTTP; `cargo watch` server + Tailwind watcher; one PID file per port; stops only its own tree ([dev-tools](../guides/dev-tools.md#the-bindev-script)) |
 | `bin/dev-cert`, `bin/docker-entrypoint` | mkcert or nothing ([why](../guides/dev-tools.md#https-in-development)); migrate unless `SKIP_MIGRATIONS=true`, then `exec "$@"` |
-| `compose.yaml`, `Dockerfile` | The whole app, production-shaped, on Postgres; profiles `worker` and `mail` ([deployment](../guides/deployment.md#docker-compose-the-whole-app-locally), [Dockerfile](../guides/deployment.md#dockerfile-shape)) |
+| `compose.yaml`, `Dockerfile` | The whole app, production-shaped, on Postgres; profiles `worker` and `mail` ([deployment](../guides/deployment.md#compose-the-whole-app-locally), [Dockerfile](../guides/deployment.md#dockerfile-shape)) |
 | `.github/workflows/ci.yml` | SQLite (with `offrails-check` first), Postgres, security (cargo-deny + gitleaks) and Docker (boots the production image, ZAP baseline) jobs ([testing](../guides/testing.md#ci)) |
 | `deny.toml`, `.gitleaks.toml`, `.zap/rules.tsv`, `.github/dependabot.yml` | [security](../guides/security.md#automated-enforcement) |
 

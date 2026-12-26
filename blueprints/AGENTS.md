@@ -56,8 +56,8 @@ cargo offrails verify --full   # before saying done: + offrails-check, coverage,
 BASE=… cargo offrails prove    # screenshots + checks of every page → docs/proof/PROOF.md: link it in your final message
 cargo offrails brand           # after editing brand.toml (colors, fonts, radius, logo); components: /dev/components
 cargo nextest run <name>       # one test while it's red (SQLite)
-docker compose up --build      # the whole app, production-shaped, on Postgres (http://localhost:3000)
-docker compose up -d db        # a Postgres for verify (or set TEST_DATABASE_URL in .env)
+podman-compose up --build      # the whole app, production-shaped, on Postgres (http://localhost:3000)
+podman-compose up -d db        # a Postgres for verify (or set TEST_DATABASE_URL in .env)
 cargo run -- db migrate        # migrate (any DATABASE_URL)
 cargo run -q -- introspect     # the app's state as JSON (development; live parts: $URL/dev/introspect.json)
 cargo run -- routes            # list routes (with access levels); rewrites docs/routes.md

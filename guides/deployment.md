@@ -2,7 +2,7 @@
 
 > **TL;DR**
 > - One Docker image runs web, worker and migrations; `bin/docker-entrypoint` runs `app db migrate`, then the command. `/up` is the health check.
-> - Generate config only for the chosen `DEPLOY_TARGET` (Kamal, Fly, Render, Railway); `docker compose up` runs the whole app locally.
+> - Generate config only for the chosen `DEPLOY_TARGET` (Kamal, Fly, Render, Railway); `podman-compose up` runs the whole app locally.
 > - Schema changes are expand → migrate → contract; SQLite in production means one machine with a volume and backups.
 > - Before deploying: green DoD, **green CI on the exact commit**, the image builds and answers `/up`, every env var is in `.env.example` + `Config` + the deploy config. Outward-facing steps need the human's yes.
 > - Behind Cloudflare: turn off script injection (Web Analytics, Rocket Loader, email obfuscation) instead of loosening the CSP. Open-source apps keep the real deploy config git-ignored.
@@ -33,7 +33,7 @@ ARG RUST_VERSION=1.100.1
 ARG NODE_VERSION=24
 
 # --- frontend (inertia / react / islands only; delete this stage in plain htmx mode) ---
-FROM node:${NODE_VERSION}-trixie-slim AS web
+FROM docker.io/library/node:${NODE_VERSION}-trixie-slim AS web
 RUN corepack enable pnpm
 WORKDIR /app/web
 COPY web/package.json web/pnpm-lock.yaml ./
@@ -43,7 +43,7 @@ COPY web/ ./
 RUN pnpm build
 
 # --- rust ---
-FROM rust:${RUST_VERSION}-trixie AS build
+FROM docker.io/library/rust:${RUST_VERSION}-trixie AS build
 WORKDIR /app
 COPY . .
 # htmx mode only: build the CSS with the pinned standalone Tailwind (bin/setup-tailwind, see frontend-htmx.md)
@@ -53,7 +53,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     cargo build --release --locked && cp target/release/myapp /usr/local/bin/app
 
 # --- runtime ---
-FROM debian:trixie-slim
+FROM docker.io/library/debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates sqlite3 postgresql-client \
     && rm -rf /var/lib/apt/lists/*
 RUN useradd --create-home --uid 1000 app
@@ -89,22 +89,24 @@ exec "$@"
 - `.dockerignore`: `target/`, `web/node_modules/`, `web/dist/`, `storage/`, `.env`, `.git/`, `bin/tailwindcss` (the host binary may be macOS; the image fetches its own).
 - **Exactly one process migrates.** `sea-orm-migration` takes **no lock**: two processes running `app db migrate` at once (web and worker booting together, or two web replicas) race on `seaql_migrations` and fail with "relation already exists" or a duplicate row on any deploy that adds a migration. So: a platform release command (`fly.toml` `[deploy] release_command`, Render's pre-deploy command, Kamal's `pre-deploy` hook) runs `app db migrate` once, and **every** process sets `SKIP_MIGRATIONS=true`. Without a release command (compose, a single Kamal web server), only the one web container migrates on boot and every other process (`worker`, extra replicas) sets `SKIP_MIGRATIONS=true`.
 - **Every proxy needs `APP_TRUSTED_PROXY=true`** (and `APP_TRUSTED_PROXY_HOPS` when more than one proxy appends to `X-Forwarded-For`): Fly, Render, Railway and compose-behind-Caddy all are proxies. Without it the rate limiter keys every user on the proxy's address, and ten failed logins by anyone lock out everyone ([security](security.md#rate-limiting-kernelrate_limitrs)).
-- Verify the image locally before the first deploy: `docker compose up --build` (below), or for SQLite apps `docker build -t myapp . && docker run --rm -p 3000:3000 -e APP_URL=http://localhost:3000 -e DATABASE_URL='sqlite:///data/p.sqlite3?mode=rwc' myapp`, then `curl localhost:3000/up`.
+- Verify the image locally before the first deploy: `podman-compose up --build` (below), or for SQLite apps `podman build -t myapp . && podman run --rm -p 3000:3000 -e APP_URL=http://localhost:3000 -e DATABASE_URL='sqlite:///data/p.sqlite3?mode=rwc' myapp`, then `curl localhost:3000/up`.
 
-## Docker compose: the whole app, locally
+## Compose: the whole app, locally
+
+**Podman is the local container tool** (rootless, no daemon). `podman build` reads the `Dockerfile` as it is. Use `podman-compose`: `podman compose` may hand the file to Docker's plugin, which needs Podman's API socket running. Name images in full (`docker.io/library/postgres:17`), since Podman doesn't guess a registry. The files stay standard, so `docker build` and `docker compose` work the same. Docker is still what GitHub's hosted runners, Kamal's servers and the hosts use.
 
 Every app has a `compose.yaml` from `new` that runs **the production image** against Postgres, so "does it work in a container, on Postgres, with migrations on boot?" is one command, long before a deploy. `bin/dev` stays the everyday loop (native, SQLite, fast rebuilds).
 
 ```yaml
-# The whole app in containers, production-shaped: `docker compose up --build`, then http://localhost:3000.
+# The whole app in containers, production-shaped: `podman-compose up --build`, then http://localhost:3000.
 # Same image as the deploy (Dockerfile), Postgres, migrations on boot (bin/docker-entrypoint).
 # Day-to-day development is `bin/dev` (native, SQLite, fast rebuilds); this is "does it run like prod?".
 #
-#   docker compose up --build                     app + Postgres (the worker runs inline)
-#   docker compose --profile worker up --build    + a separate worker process (APP_INLINE_WORKER=false)
-#   docker compose --profile mail up --build      + Mailpit at http://localhost:8025 (real SMTP delivery)
-#   docker compose up -d db                       only Postgres, for `TEST_DATABASE_URL=… cargo nextest run`
-#   docker compose down -v                        stop and delete the database volume
+#   podman-compose up --build                     app + Postgres (the worker runs inline)
+#   podman-compose --profile worker up --build    + a separate worker process (APP_INLINE_WORKER=false)
+#   podman-compose --profile mail up --build      + Mailpit at http://localhost:8025 (real SMTP delivery)
+#   podman-compose up -d db                       only Postgres, for `TEST_DATABASE_URL=… cargo nextest run`
+#   podman-compose down -v                        stop and delete the database volume
 #
 # Ports are overridable: APP_PORT (3000), DB_PORT (5432), MAILPIT_PORT (8025).
 name: myapp
@@ -121,7 +123,7 @@ x-app: &app
     APP_URL: http://localhost:${APP_PORT:-3000}
     APP_INLINE_WORKER: ${APP_INLINE_WORKER:-true}
     APP_ADMIN_PASSWORD: ${APP_ADMIN_PASSWORD:-change-me}
-    # With `--profile mail`: SMTP_URL=smtp://mailpit:1025 docker compose --profile mail up
+    # With `--profile mail`: SMTP_URL=smtp://mailpit:1025 podman-compose --profile mail up
     SMTP_URL: ${SMTP_URL:-}
     RUST_LOG: ${RUST_LOG:-info}
 
@@ -148,7 +150,7 @@ services:
         condition: service_healthy
 
   db:
-    image: postgres:17                 # match your production major (managed hosts commonly run 16/17); CI uses the same
+    image: docker.io/library/postgres:17                 # match your production major (managed hosts commonly run 16/17); CI uses the same
     environment:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: myapp
@@ -162,7 +164,7 @@ services:
       retries: 30
 
   mailpit:
-    image: axllent/mailpit:v1.31
+    image: docker.io/axllent/mailpit:v1.31
     profiles: [mail]
     ports: ["127.0.0.1:${MAILPIT_PORT:-8025}:8025"]
 
@@ -175,7 +177,7 @@ volumes:
 - Don't use `env_file: .env`: `.env` holds development values (SQLite URL, `APP_ENV=development`). Compose reads `.env` only to fill `${…}` defaults.
 - **A container running development needs `APP_BIND=0.0.0.0`.** Development listens on `127.0.0.1` by default ([security](security.md#development-is-this-machine-only)), which inside a container is the container itself: the published port then answers nothing. Production (this file, the Dockerfile) binds `0.0.0.0` already. A dev container or a compose override with `APP_ENV: development` sets `APP_BIND: 0.0.0.0`, publishes the port on `127.0.0.1:` only (`ports: ["127.0.0.1:3000:3000"]`, or the LAN can open `/dev`), and adds `APP_ALLOWED_HOSTS` for any name other than `localhost` it's opened by.
 - `mailpit` is pinned to a tag, never `latest`. Check for a current one before generating.
-- Verified 2026-10-13 with the `offrails-api-demo` app: `docker compose up --build` from scratch (app + db healthy, migrations on boot, REST and GraphQL on Postgres), `--profile mail` (welcome email delivered to Mailpit over SMTP), `--profile worker` (jobs claimed by the worker container's node, none inline).
+- Verified 2026-10-13 with the `offrails-api-demo` app: `podman-compose up --build` from scratch (app + db healthy, migrations on boot, REST and GraphQL on Postgres), `--profile mail` (welcome email delivered to Mailpit over SMTP), `--profile worker` (jobs claimed by the worker container's node, none inline).
 
 ## Direct TLS (optional)
 
@@ -489,7 +491,7 @@ env:
 volumes: ["myapp_data:/data"]           # SQLite and/or local storage
 accessories:                            # only if self-hosting Postgres
   db:
-    image: postgres:17
+    image: docker.io/library/postgres:17
     host: 203.0.113.10
     port: "127.0.0.1:5432:5432"
     env:
@@ -595,7 +597,7 @@ Redeploy the previous image (`fly deploy --image <prev>`, `kamal rollback <versi
 
 - [ ] Definition of Done passes (both DB backends).
 - [ ] **CI is green on the exact commit you deploy** (`gh run list -L 1 --json headSha,conclusion`). A local DoD doesn't replace it: CI builds from a clean checkout and catches what your machine hides (e.g. a CSS file that only exists locally).
-- [ ] `docker build` succeeds locally, and `/up` returns 200 from the container.
+- [ ] `podman build` succeeds locally, and `/up` returns 200 from the container.
 - [ ] Every new env var is in `.env.example`, `Config`, and the target's config, and you've told the human exactly which secrets to set.
 - [ ] `APP_ENV=production` is set on every process the target runs (web and worker). An unset `APP_ENV` refuses to boot (`APP_ENV is not set`), so a missing setting shows up as a failed deploy, not as `/dev` open to the internet.
 - [ ] `APP_TRUSTED_PROXY=true` is set (every platform here is a proxy), with `APP_TRUSTED_PROXY_HOPS` matching the number of proxies in front. Check: two failed logins from two different networks don't share one lockout.

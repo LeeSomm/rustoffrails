@@ -5,7 +5,7 @@
 # as a non-root user. Asserts the files land, the `offrails` command works, re-running is a
 # no-op, and a tampered checksum is refused.
 #
-#   tools/ci/test-install.sh            local + containers (skips containers without Docker)
+#   tools/ci/test-install.sh            local + containers (skips containers without Podman or Docker)
 #   tools/ci/test-install.sh --full     also runs the real toolchain path (rustup + cargo-binstall)
 #                                       in ubuntu:24.04: slow, needs network
 set -eu
@@ -89,9 +89,13 @@ else grep -q "checksum mismatch" "$T/tamper" && [ ! -e "$H/.offrails/$VERSION" ]
 HOME="$T/home-dry" OFFRAILS_SOURCE="$T/dist" sh install.sh --dry-run --no-agents >/dev/null 2>&1 && [ ! -e "$T/home-dry/.offrails" ] && pass "local: --dry-run changes nothing" || bad "local: --dry-run"
 
 # ── clean Linux containers, non-root ──
-if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
-  for img in ubuntu:24.04 debian:trixie-slim; do
-    if docker run --rm -v "$T/dist:/dist:ro" -v "$PWD/install.sh:/install.sh:ro" "$img" sh -ec '
+engine=""
+for e in podman docker; do
+  if command -v "$e" >/dev/null 2>&1 && "$e" info >/dev/null 2>&1; then engine=$e; break; fi
+done
+if [ -n "$engine" ]; then
+  for img in docker.io/library/ubuntu:24.04 docker.io/library/debian:trixie-slim; do
+    if "$engine" run --rm -v "$T/dist:/dist:ro" -v "$PWD/install.sh:/install.sh:ro" "$img" sh -ec '
         useradd -m dev
         su dev -c "OFFRAILS_SOURCE=/dist NO_COLOR=1 sh /install.sh --yes --no-toolchain --no-agents >/tmp/1 2>&1 || { cat /tmp/1; exit 1; }
                    ~/.local/bin/offrails version | grep -q \"Rust off Rails\"
@@ -101,7 +105,7 @@ if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
     else bad "container/$img"; cat "$T/c"; fi
   done
   if [ "$FULL" = 1 ]; then
-    if docker run --rm -v "$T/dist:/dist:ro" -v "$PWD/install.sh:/install.sh:ro" ubuntu:24.04 sh -ec '
+    if "$engine" run --rm -v "$T/dist:/dist:ro" -v "$PWD/install.sh:/install.sh:ro" docker.io/library/ubuntu:24.04 sh -ec '
         apt-get update -qq && apt-get install -y -qq curl ca-certificates build-essential bash >/dev/null
         useradd -m dev
         su dev -c "OFFRAILS_SOURCE=/dist NO_COLOR=1 sh /install.sh --yes --no-agents && . ~/.cargo/env && sea-orm-cli --version && cargo nextest --version && cargo watch --version && ~/.local/bin/offrails doctor"
@@ -109,7 +113,7 @@ if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
     else bad "container/ubuntu:24.04 --full"; tail -40 "$T/full"; fi
   fi
 else
-  echo "skip containers: Docker not available"
+  echo "skip containers: neither Podman nor Docker is available"
 fi
 
 exit $fail

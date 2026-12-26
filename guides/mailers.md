@@ -247,7 +247,7 @@ Exercising a flow that sends mail (sign-up, password reset, invitation) is part 
 ## Local development
 
 - Default: the `Local` mailer. Open http://localhost:3000/dev/mailbox (`bin/dev` prints the link).
-- To try real SMTP delivery: `MAILER=smtp SMTP_URL=smtp://localhost:1025` with `docker compose up -d mailpit` (http://localhost:8025), or a real provider. Most apps never need this.
+- To try real SMTP delivery: `MAILER=smtp SMTP_URL=smtp://localhost:1025` with `podman-compose up -d mailpit` (http://localhost:8025), or a real provider. Most apps never need this.
 
 ## Gotchas agents get wrong
 

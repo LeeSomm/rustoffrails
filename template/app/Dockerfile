@@ -3,7 +3,7 @@
 ARG RUST_VERSION=1.100.1
 
 # --- rust (plain htmx mode: no Node stage) ---
-FROM rust:${RUST_VERSION}-trixie AS build
+FROM docker.io/library/rust:${RUST_VERSION}-trixie AS build
 WORKDIR /app
 # The dependencies first, in a layer of their own: it is rebuilt only when Cargo.toml or
 # Cargo.lock change, and CI's layer cache (cache-to: type=gha) keeps it, so a code change
@@ -26,7 +26,7 @@ RUN touch src/main.rs src/lib.rs migration/src/lib.rs \
     && cargo build --release --locked && cp target/release/offrails_app /usr/local/bin/app
 
 # --- runtime ---
-FROM debian:trixie-slim
+FROM docker.io/library/debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates sqlite3 postgresql-client \
     && rm -rf /var/lib/apt/lists/*
 RUN useradd --create-home --uid 1000 app

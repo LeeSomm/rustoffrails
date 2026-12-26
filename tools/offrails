@@ -73,7 +73,7 @@ EOF
     doctor) cat <<'EOF'
 Usage: offrails doctor
 
-Checks prerequisites (Rust, cargo tools, Docker, Node, agents) and the installed framework.
+Checks prerequisites (Rust, cargo tools, Podman or Docker, Node, agents) and the installed framework.
 EOF
     ;;
     version) cat <<'EOF'
@@ -208,7 +208,7 @@ cmd_doctor() {
   probe sea-orm-cli yes sea-orm-cli sea-orm-cli --version
   probe cargo-nextest yes cargo-nextest cargo nextest --version
   probe cargo-watch no cargo-watch cargo watch --version
-  probe docker no docker docker --version
+  if have podman || ! have docker; then probe podman no podman podman --version; else probe docker no docker docker --version; fi
   probe node no node node --version
   probe pnpm no pnpm pnpm --version
   probe claude no claude claude --version

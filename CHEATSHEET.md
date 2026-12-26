@@ -84,5 +84,5 @@ Never weaken without a decision entry **and** the human's OK: strict CSP (no `un
 app serve | worker | health | routes
 app db migrate | rollback [--steps N] | status | seed | setup | reset | console
 app jobs stats|list|show|retry|cancel|delete|run|pause|resume|prune      app task <name> [args…]      app introspect
-bin/setup   bin/dev   docker compose up                      offrails new | check | upgrade [--check] | update | doctor
+bin/setup   bin/dev   podman-compose up                      offrails new | check | upgrade [--check] | update | doctor
 ```
