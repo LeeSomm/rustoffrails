@@ -113,7 +113,7 @@ impl TestResponse {
 ### Database per test
 
 - **Default (SQLite):** `sqlite::memory:` with `max_connections(1)`, `min_connections(1)`, built through `kernel::db::connect`, then `Migrator::up(&db, None)`. It's isolated by construction and takes milliseconds.
-- **localhost:5432 taken** (another app's Postgres, a native install): never stop it. Start the compose `db` service on another port, `DB_PORT=54329 docker compose up -d db`, and run `TEST_DATABASE_URL=postgres://postgres:postgres@localhost:54329/postgres cargo nextest run`. Any Postgres you may create databases in works; check the port first with `lsof -nP -iTCP:5432 -sTCP:LISTEN`.
+- **localhost:5432 taken** (another app's Postgres, a native install): never stop it. Start the compose `db` service on another port, `DB_PORT=54329 podman-compose up -d db`, and run `TEST_DATABASE_URL=postgres://postgres:postgres@localhost:54329/postgres cargo nextest run`. Any Postgres you may create databases in works; check the port first with `lsof -nP -iTCP:5432 -sTCP:LISTEN`.
 - **`TEST_DATABASE_URL=postgres://…/postgres` set:** a reset slot database per test, below.
 - Measured (Apple M2, other agents building, the same load for old and new, two rounds): the bare app's Postgres run 8.0 / 11.9 s → 1.7 / 1.8 s (121 tests); an app with every part 149 / 46 s → 21 / 14 s (652 tests), against one `CREATE DATABASE` and a full migration per test before. SQLite is unchanged (1.3 s bare, 8–10 s with every part). Under heavy load `CREATE DATABASE` alone took 1–4 s (it fsyncs a copy of the template), which is why nothing per test does DDL.
 
@@ -130,7 +130,7 @@ The `offrails_test` schema (the snapshot and the reset) lives outside `current_s
 
 Evaluated and not used: **a transaction per test, rolled back** (the app opens its own transactions with `kernel::db::begin`, the job worker and realtime use other connections, so a test would see neither its own commits nor the isolation it gets in production); **`CREATE DATABASE … TEMPLATE` per test** (it removes the migrations but keeps the fsync-bound copy, 1–4 s each under load). **SQLite** stays a fresh in-memory database migrated per test: the migrations take ~5 ms of the ~40 ms median test, below the process start, so a pre-migrated copy (serialize/deserialize) would save under half a second per suite.
 
-**Local Postgres settings (optional, a test-only server, never production):** with the slots, commits already skip the flush. A disposable test server can also run with `fsync=off` and `full_page_writes=off` (`docker compose` `db` service: `command: postgres -c fsync=off -c full_page_writes=off`); it mostly helps the first run, when the template and the slots are created.
+**Local Postgres settings (optional, a test-only server, never production):** with the slots, commits already skip the flush. A disposable test server can also run with `fsync=off` and `full_page_writes=off` (`podman-compose` `db` service: `command: postgres -c fsync=off -c full_page_writes=off`); it mostly helps the first run, when the template and the slots are created.
 
 - **`TestApp::new` reads `TEST_DATABASE_URL`, always.** A `support.rs` that hard-codes `sqlite::memory:` makes "tests pass on Postgres" impossible to run, and the defects only Postgres has ship: a peer's Kanban had `INT4` ids, so every Postgres write that returned an id was a 500, behind a green SQLite suite ([migrations](migrations.md#ids-are-64-bit)). `offrails-check` fails a `support.rs` that never mentions it (`[postgres]`).
 - Never share a database between tests. Never depend on test order.
@@ -371,7 +371,7 @@ jobs:
         run: docker logs app | tail -50
 ```
 
-The security and Docker jobs are actionlint-clean. TS modes add `pnpm --dir web audit --prod` to the frontend job. Run ZAP locally against `app serve` with `APP_ENV=production` and `APP_URL=http://host.docker.internal:$PORT`, adding `--add-host=host.docker.internal:host-gateway` to the ZAP container. Verified: 0 FAIL, 0 WARN, 61 PASS on the reference app.
+The security and Docker jobs are actionlint-clean. TS modes add `pnpm --dir web audit --prod` to the frontend job. Run ZAP locally against `app serve` with `APP_ENV=production` and `APP_URL=http://host.containers.internal:$PORT`, which Podman gives every container (Docker: `host.docker.internal`, with `--add-host=host.docker.internal:host-gateway`). Verified: 0 FAIL, 0 WARN, 61 PASS on the reference app.
 
 - In `htmx` mode without islands, delete the frontend steps. The CSS is built because the theme guard (`theme_test`) reads `static/app.css`.
 - **Why one test job.** The SQLite and Postgres suites used to be two jobs, each compiling the tests. `verify` compiles once and runs both at once against the job's Postgres service (on tmpfs), while clippy checks beside the build in `target/clippy` (cached as a second target dir). Coverage, deny and gitleaks stay out of the critical path: deny and gitleaks in `security`, coverage locally in `verify --full`. Sharding the suites across runners (`nextest --partition`) doesn't pay at this size: each shard would compile the tests again, and the suites run in seconds once built.

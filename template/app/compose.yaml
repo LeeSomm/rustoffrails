@@ -1,10 +1,12 @@
-# The whole app in containers, production-shaped: `docker compose up --build`, then http://localhost:3000.
+# The whole app in containers, production-shaped: `podman-compose up --build`, then http://localhost:3000.
+# Podman reads this file with podman-compose (not `podman compose`); `docker compose` works the same.
+# Images are named in full, because Podman doesn't guess a registry.
 # Same image as the deploy (Dockerfile), Postgres, migrations on boot (bin/docker-entrypoint).
 # Day-to-day development is `bin/dev` (native, SQLite, fast rebuilds); this is "does it run like prod?".
 #
-#   docker compose up --build                     app + Postgres
-#   docker compose up -d db                       only Postgres, for `TEST_DATABASE_URL=… cargo nextest run`
-#   docker compose down -v                        stop and delete the database volume
+#   podman-compose up --build                     app + Postgres
+#   podman-compose up -d db                       only Postgres, for `TEST_DATABASE_URL=… cargo nextest run`
+#   podman-compose down -v                        stop and delete the database volume
 #
 # Ports are overridable: APP_PORT (3000), DB_PORT (5432).
 name: offrails-app
@@ -45,7 +47,7 @@ services:
         condition: service_healthy
 
   db:
-    image: postgres:17                 # match your production major (managed hosts commonly run 16/17); CI uses the same
+    image: docker.io/library/postgres:17                 # match your production major (managed hosts commonly run 16/17); CI uses the same
     environment:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: offrails_app

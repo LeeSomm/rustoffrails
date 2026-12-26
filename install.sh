@@ -165,7 +165,7 @@ else
   note "Claude Code plugin: skipped (--no-agents)"
 fi
 note "command: $(pretty "$BIN_DIR")/offrails"
-note "detect only (optional): Docker, Node 24 + pnpm"
+note "detect only (optional): Podman or Docker, Node 24 + pnpm"
 say ""
 if [ "$DRY" = 1 ]; then say "${D}Dry run: commands are printed, nothing is changed.${N}"; say ""; fi
 
@@ -310,7 +310,8 @@ note "Codex, Cursor or any agent: ${B}Read $(pretty "$OFFRAILS_HOME")/current/AG
 
 # ── 5. optional tools ─────────────────────────────────────────────────────────
 step "Optional tools"
-if have docker; then ok "Docker $(docker --version 2>/dev/null | sed 's/^Docker version //; s/,.*//')"; else note "Docker not found: optional (local Postgres, Docker builds, deploys)"; fi
+if have podman; then ok "Podman $(podman --version 2>/dev/null | sed 's/^podman version //')"
+elif have docker; then ok "Docker $(docker --version 2>/dev/null | sed 's/^Docker version //; s/,.*//')"; else note "Podman not found: optional (local Postgres, image builds); Docker works too"; fi
 if have node; then
   nv=$(node --version 2>/dev/null | sed 's/^v//'); major=${nv%%.*}
   if [ "${major:-0}" -ge 24 ] 2>/dev/null; then ok "Node $nv"; else warn "Node $nv: inertia/spa/islands apps need Node 24 LTS"; fi

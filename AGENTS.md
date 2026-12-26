@@ -55,7 +55,7 @@ Read on demand:
 | Env vars, secrets, environments            | [`guides/config.md`](guides/config.md)  |
 | Errors, logging, observability             | [`guides/errors-and-logging.md`](guides/errors-and-logging.md) |
 | Tests, browser smokes, `cargo offrails prove` | [`guides/testing.md`](guides/testing.md) |
-| Shipping it, `docker compose`, direct TLS  | [`guides/deployment.md`](guides/deployment.md) |
+| Shipping it, `podman-compose`, direct TLS  | [`guides/deployment.md`](guides/deployment.md) |
 | Running a `rails generate` equivalent: `cargo offrails g <kind>` | [`generators/README.md`](generators/README.md) |
 | A recipe to copy (feed, slugs, Markdown, pager, theme toggle, backdated seeds, public page by slug): `cargo offrails snippets` | [`template/snippets/README.md`](template/snippets/README.md) |
 | Upgrading the app to a newer framework release | [`generators/upgrade.md`](generators/upgrade.md) |

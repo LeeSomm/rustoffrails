@@ -45,7 +45,7 @@ Rails asked its questions through `rails new` flags. Off Rails asks them in conv
    a) Postgres, managed by the host (Recommended)
    b) SQLite on the server's disk (single server, cheapest, Rails 8 style)
 3. **Deploy target:**
-   a) Decide later. I'll make it Docker-ready (Recommended if unsure)
+   a) Decide later. I'll make it container-ready (Recommended if unsure)
    b) Fly.io  c) Your own server via Kamal  d) Railway  e) Render
 4. **Email (production):** a) Not needed yet (Recommended) b) Yes, provider decided later (logged only in production until then) c) Yes, using: ___. In development every email goes to the dev mailbox (/dev/mailbox) regardless
 

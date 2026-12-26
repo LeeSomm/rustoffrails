@@ -906,7 +906,7 @@ fn postgres_url(app: &Path) -> std::result::Result<String, String> {
     Err(POSTGRES_UNSET.to_owned())
 }
 
-const POSTGRES_UNSET: &str = "set TEST_DATABASE_URL (e.g. docker compose up -d db, then postgres://postgres:postgres@localhost:5432/postgres); CI runs it";
+const POSTGRES_UNSET: &str = "set TEST_DATABASE_URL (e.g. podman-compose up -d db, then postgres://postgres:postgres@localhost:5432/postgres); CI runs it";
 
 /// The verdict line's text, and (with `--full`) the skips that make the run fail: every skip but
 /// "no browser". `done` holds every step's outcome; dependency skips ("X failed") are not skips.
