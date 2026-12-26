@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
-# Versions: the current stable Rust (`rustc --version` after `rustup update`).
-ARG RUST_VERSION=1.99
+# The same version as rust-toolchain.toml.
+ARG RUST_VERSION=1.100.1
 
 # --- rust (plain htmx mode: no Node stage) ---
 FROM rust:${RUST_VERSION}-trixie AS build

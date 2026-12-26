@@ -14,6 +14,11 @@ updates:
     groups:
       generator-patch:
         update-types: [patch, minor]
+  # The Rust version every app and CI uses. A new release arrives as a PR whose checks show what it
+  # breaks; raise RUST_VERSION in template/app/Dockerfile in the same PR.
+  - package-ecosystem: rust-toolchain
+    directory: /template/app
+    schedule: { interval: weekly, day: monday }
   # Actions are pinned by commit hash (the version is in the comment); this keeps the pins current.
   - package-ecosystem: github-actions
     directory: /

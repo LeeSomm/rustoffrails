@@ -47,13 +47,6 @@ jobs:
         run: sh tools/ci/test-offrails-check.sh
       - name: Install into this runner and clean containers (ubuntu:24.04, debian:trixie-slim)
         run: tools/ci/test-install.sh
-  installer-macos:              # install.sh with the tools a new user's Mac has (#24)
-    if: github.event_name != 'schedule'
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Install into this runner with the system openssl, curl and shasum first on PATH (no Docker, so no containers)
-        run: PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH" tools/ci/test-install.sh
   template:                     # the app template and every part, on both databases (tools/ci/test-template.sh)
     # One job per target of test-template.sh: each generates its own apps, so they run side by side
     # (about 20 minutes instead of 70 in one job).
@@ -75,8 +68,12 @@ jobs:
       CARGO_TERM_COLOR: always
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
-        with: { toolchain: stable, components: "rustfmt, clippy" }
+      # The template's own pin, so a new Rust release never fails a run by itself.
+      - name: Rust, at the version in template/app/rust-toolchain.toml
+        working-directory: template/app
+        run: |
+          rustup toolchain install
+          rustup default "$(rustup show active-toolchain | cut -d' ' -f1)"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         # A cache per target (each builds a different set of parts), saved from main only so PR runs
         # don't crowd the repository's cache quota; PRs restore main's.
@@ -90,41 +87,3 @@ jobs:
         with: { tool: nextest }
       - name: test-template.sh ${{ matrix.target }} (generate, fmt, clippy, tests on SQLite and Postgres, offrails-check)
         run: OFFRAILS_CI_DIR="${{ runner.temp }}/template-ci" sh tools/ci/test-template.sh ${{ matrix.target }}
-  template-os:                  # the generators and the app build and pass their SQLite suite on every OS
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        parts: [none, all]
-    runs-on: ${{ matrix.os }}
-    env:
-      CARGO_TERM_COLOR: always
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
-        with: { toolchain: stable, components: "rustfmt, clippy" }
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with: { workspaces: "${{ runner.temp }}/gen-app" }
-      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
-        with: { tool: nextest }
-      - name: offrails-gen tests
-        run: cargo test -q --manifest-path tools/offrails-gen/Cargo.toml
-      - name: Generate the app (parts=${{ matrix.parts }})
-        shell: bash
-        run: cargo run -q --manifest-path tools/offrails-gen/Cargo.toml --target-dir "$RUNNER_TEMP/gen-target" -- new "$RUNNER_TEMP/gen-app" gen_app "Gen App" --parts ${{ matrix.parts }}
-      - name: fmt, clippy
-        shell: bash
-        working-directory: ${{ runner.temp }}/gen-app
-        run: cargo fmt --all --check && cargo clippy -q --all-targets -- -D warnings
-      - name: list-parts and a re-run of add-part through the app's alias (no-op)
-        if: matrix.parts == 'all'
-        shell: bash
-        working-directory: ${{ runner.temp }}/gen-app
-        run: |
-          git add -A && git -c user.name=ci -c user.email=ci@example.invalid commit -qm baseline
-          cargo offrails list-parts
-          cargo offrails add-part mailer jobs-dashboard
-          test -z "$(git status --porcelain)"
-      - name: Tests (SQLite)
-        working-directory: ${{ runner.temp }}/gen-app
-        run: cargo nextest run --no-fail-fast

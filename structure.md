@@ -28,6 +28,7 @@ myapp/
 ├── config/deploy.yml | fly.toml | …   # only the chosen deploy target's file (guides/deployment.md)
 ├── .github/workflows/ci.yml   # fmt, clippy, tests on SQLite AND Postgres, frontend checks, security (cargo-deny, gitleaks), Docker + ZAP baseline
 ├── .github/dependabot.yml     # weekly grouped updates (cargo, github-actions, npm in TS modes)
+├── rust-toolchain.toml        # the Rust version, for every machine and CI (the Dockerfile repeats it)
 ├── deny.toml                  # cargo-deny: advisories, licenses, banned crates, sources (security.md)
 ├── .gitleaks.toml             # secret scanning allowlist: build/runtime paths only
 ├── .zap/rules.tsv             # triaged OWASP ZAP baseline rules, each with its reason

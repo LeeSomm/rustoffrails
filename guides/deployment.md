@@ -28,8 +28,8 @@ Verified 2026-10-12 by building and running this exact file (Debian 13 "trixie" 
 
 ```dockerfile
 # syntax=docker/dockerfile:1
-# Versions: look up the current stable Rust (`rustc --version` after `rustup update`) and the Node LTS major.
-ARG RUST_VERSION=1.99
+# Versions: the Rust version in rust-toolchain.toml, and the Node LTS major.
+ARG RUST_VERSION=1.100.1
 ARG NODE_VERSION=24
 
 # --- frontend (inertia / react / islands only; delete this stage in plain htmx mode) ---

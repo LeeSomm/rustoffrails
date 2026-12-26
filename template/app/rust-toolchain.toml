@@ -1,0 +1,7 @@
+[toolchain]
+# The one place the Rust version is set: rustup reads this file here and in CI, so every machine has
+# the same compiler and the same clippy lints. Raise it on purpose, with `cargo offrails verify`, and
+# RUST_VERSION in the Dockerfile with it, once Docker Hub has that rust image.
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
+profile = "minimal"
