@@ -6,6 +6,30 @@ Each entry lists convention changes and what an existing app must do about them.
 
 Every release section has the same shape, in this order, because `tools/release/release.sh` copies it verbatim into the GitHub Release: **What's new** (4–6 plain bullets: what you can do now and why it matters), **Breaking changes** (what an existing app must act on, or "None."), **Upgrading** (a pointer to the ordered steps and [upgrade](generators/upgrade.md)), then **Full list of changes** (the detailed entries with their App migration notes). Subsections are `###`, so the release script's `## <version> (` heading match still finds the section's end.
 
+## 0.8.1 (2026-12-27)
+
+### What's new
+
+- **`verify` no longer rebuilds what was just built.** Started as `cargo offrails verify`, it passed the generator's own package variables to cargo, and everything above a crate that records them was compiled again. One large app lost 1 to 2 minutes a run.
+- **`verify --serial-builds`** runs the steps that compile one at a time, for an app whose builds together need more memory than the machine has.
+- **`verify --memory <size>`** puts the whole run under a memory limit, so reaching it stops `verify` and not the terminal.
+- **Nothing changes by default** apart from the rebuilds: both options are off unless you ask.
+
+### Breaking changes
+
+None.
+
+### Upgrading
+
+**Upgrading an app to 0.8.1, in order** (the entry below has the Detect/Converge/Prove; [upgrade](generators/upgrade.md) is the whole procedure):
+
+1. Apps on 0.7.8 or older: the 0.8.0 steps first.
+2. Re-vendor. Nothing in the app's own code changes.
+
+### Full list of changes
+
+- **`verify` and memory** (`tools/offrails-gen/src/verify.rs`, [workflow](workflow.md#definition-of-done)). `CARGO_PKG_*`, `CARGO_MANIFEST_*`, `CARGO_CRATE_NAME` and `CARGO_BIN_NAME` are removed from every command `verify` starts, and `--serial-builds` and `--memory <size>` are new. *App migration (optional):* *Detect:* `grep -rnE 'systemd-run|offrails-gen verify' bin .github` finds a script that works around either. *Converge:* call `cargo offrails verify` with the options instead. *Prove it:* run `cargo offrails verify`, then `cargo clippy` with `CARGO_TARGET_DIR=target/clippy` and `cargo nextest run --no-run`: neither compiles anything.
+
 ## 0.8.0 (2026-12-26)
 
 ### What's new

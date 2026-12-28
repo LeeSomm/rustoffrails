@@ -53,8 +53,10 @@ const USAGE: &str = "usage:
   offrails-gen parts [--app <dir>]   (alias: list-parts) every part, installed or not, and what it adds
   offrails-gen vendor --framework <newer framework> [--app <dir>] [--worktree]   re-copy a framework into
                    <app>/.offrails/ (a git checkout: from HEAD, as for new)
-  offrails-gen verify [--fast|--full] [--no-postgres] [--test-threads <n>] [--app <dir>]
-                   the Definition of Done in parallel: --fast while iterating, --full once at the end
+  offrails-gen verify [--fast|--full] [--no-postgres] [--test-threads <n>] [--serial-builds]
+                   [--memory <size>] [--app <dir>]
+                   the Definition of Done in parallel: --fast while iterating, --full once at the end;
+                   --serial-builds: one compile step at a time; --memory 24G: stop at that much (systemd)
   offrails-gen brand [--check] [--no-images] [--init] [--app <dir>]
                    brand.toml → assets/brand.css (theme, light + dark, WCAG AA checked), src/brand.rs,
                    the favicon set and the social card; --check: fail if they are stale
@@ -69,7 +71,8 @@ struct Args {
     flags: Vec<(String, Option<String>)>,
 }
 
-const VALUE_FLAGS: [&str; 14] = [
+const VALUE_FLAGS: [&str; 15] = [
+    "--memory",
     "--as",
     "--layout",
     "--base",
@@ -436,6 +439,8 @@ fn real_main() -> Result<()> {
                 "--full",
                 "--no-postgres",
                 "--test-threads",
+                "--serial-builds",
+                "--memory",
             ])?;
             if args.flag("--fast") && args.flag("--full") {
                 return Err(Fail::usage("verify takes --fast or --full, not both"));
@@ -447,12 +452,23 @@ fn real_main() -> Result<()> {
                 None => None,
             };
             let app = args.app()?;
+            if let Some(size) = args.value("--memory") {
+                if !verify::is_memory_size(&size) {
+                    return Err(Fail::usage(format!(
+                        "--memory needs a size such as 24G or 60%, not {size:?}"
+                    )));
+                }
+                if let Some(result) = verify::under_memory_limit(&size) {
+                    return result;
+                }
+            }
             verify::run(
                 &app,
                 &verify::VerifyOptions {
                     full: args.flag("--full"),
                     postgres: !args.flag("--no-postgres"),
                     test_threads,
+                    serial_builds: args.flag("--serial-builds"),
                 },
             )
         }

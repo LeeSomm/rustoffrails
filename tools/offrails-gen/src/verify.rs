@@ -11,6 +11,9 @@
 //! without a browser), then (`polish_steps`) `brand --check`, the component smoke and `prove`
 //! (docs/proof/PROOF.md) when `BASE` is set.
 //!
+//! `--serial-builds`: one compiling step at a time. `--memory <size>`: the whole run under a memory
+//! limit (systemd), so reaching it stops this run and nothing else.
+//!
 //! Each step writes `target/verify/<step>.log`; the summary prints one line per step and the
 //! tail of each failure. Postgres runs only when `TEST_DATABASE_URL` is set (environment or
 //! `.env`); it is never probed for on localhost. The verdict is `green` only when nothing was
@@ -31,6 +34,8 @@ pub struct VerifyOptions {
     pub full: bool,
     pub postgres: bool,
     pub test_threads: Option<usize>,
+    /// One compiling step at a time (less memory, often slower).
+    pub serial_builds: bool,
 }
 
 /// One command of the plan. `after`: steps that must pass first.
@@ -45,6 +50,8 @@ struct Step {
     /// An exit status that means "skipped" (the browser smokes exit 77 without a browser): reported
     /// as skip with the log's last line, never as passed.
     skip_code: Option<i32>,
+    /// It may compile the app: with `--serial-builds`, never beside another step that may.
+    compiles: bool,
 }
 
 impl Step {
@@ -57,7 +64,12 @@ impl Step {
             after: Vec::new(),
             advisory: false,
             skip_code: None,
+            compiles: false,
         }
+    }
+    fn compiles(mut self) -> Self {
+        self.compiles = true;
+        self
     }
     fn after(mut self, deps: &[&'static str]) -> Self {
         self.after.extend_from_slice(deps);
@@ -115,9 +127,14 @@ pub fn run(app: &Path, opts: &VerifyOptions) -> Result<()> {
     let toolchain = scope_coverage_toolchain(&mut steps);
 
     println!(
-        "verify --{} ({}, {cpus} CPUs, Postgres: {})",
+        "verify --{} ({}, {cpus} CPUs{}, Postgres: {})",
         if opts.full { "full" } else { "fast" },
         util::package_name(app).unwrap_or_else(|_| "app".into()),
+        if opts.serial_builds {
+            ", one build at a time"
+        } else {
+            ""
+        },
         match &pg {
             Ok(url) => redact(url),
             Err(why) => format!("skipped: {why}"),
@@ -134,7 +151,7 @@ pub fn run(app: &Path, opts: &VerifyOptions) -> Result<()> {
         .filter(|s| s.name.starts_with("tests ("))
         .map(|s| (s.name, s.env.clone()))
         .collect();
-    let mut done = execute(app, &logs, steps);
+    let mut done = execute(app, &logs, steps, opts.serial_builds);
     rerun_failures_alone(app, &logs, &suites, &mut done);
     done.extend(skipped);
 
@@ -282,13 +299,17 @@ fn plan(
             "cargo",
             &["clippy", "--all-targets", "--quiet", "--", "-D", "warnings"],
         )
-        .env("CARGO_TARGET_DIR", Some(&target_sub(app, "clippy"))),
+        .env("CARGO_TARGET_DIR", Some(&target_sub(app, "clippy")))
+        .compiles(),
     );
-    steps.push(Step::new(
-        "build tests",
-        "cargo",
-        &["nextest", "run", "--no-run", "--cargo-quiet"],
-    ));
+    steps.push(
+        Step::new(
+            "build tests",
+            "cargo",
+            &["nextest", "run", "--no-run", "--cargo-quiet"],
+        )
+        .compiles(),
+    );
 
     if opts.full && have_cargo("llvm-cov") {
         // The SQLite suite, instrumented: one run proves the tests and the coverage gate.
@@ -315,7 +336,8 @@ fn plan(
             ],
         )
         .env("TEST_DATABASE_URL", None)
-        .after(&test_after);
+        .after(&test_after)
+        .compiles();
         if let Some((cov, profdata)) = homebrew_llvm(app) {
             coverage = coverage
                 .env("LLVM_COV", Some(&cov))
@@ -378,7 +400,8 @@ fn plan(
         ],
     )
     .env("CARGO_TARGET_DIR", Some(&target_sub(app, "clippy")))
-    .after(&["clippy"]);
+    .after(&["clippy"])
+    .compiles();
     no_unwrap.advisory = true;
     steps.push(no_unwrap);
     if have_cargo("deny") {
@@ -418,7 +441,8 @@ fn plan(
                     ]
                 },
             )
-            .after(&["build tests"]),
+            .after(&["build tests"])
+            .compiles(),
         );
     }
     if app.join("web").join("package.json").is_file() {
@@ -532,13 +556,15 @@ fn polish_steps(app: &Path, steps: &mut Vec<Step>, skipped: &mut Vec<Done>) {
     steps.push(Step::new("prove", &me, &["prove"]).skip_on(SKIP_EXIT));
 }
 
-/// Runs the steps, each as soon as everything it waits for has passed.
-fn execute(app: &Path, logs: &Path, steps: Vec<Step>) -> Vec<Done> {
+/// Runs the steps, each as soon as everything it waits for has passed. `serial_builds`: a step that
+/// compiles also waits until no other one is running (whether that one passes or not).
+fn execute(app: &Path, logs: &Path, steps: Vec<Step>, serial_builds: bool) -> Vec<Done> {
     let mut pending: Vec<Step> = steps;
     let mut status: BTreeMap<&'static str, bool> = BTreeMap::new();
     let mut results = Vec::new();
     let (tx, rx) = mpsc::channel::<Done>();
     let mut running = 0;
+    let mut building: Option<&'static str> = None;
     loop {
         // Steps whose dependency failed are skipped; ready ones start.
         let mut i = 0;
@@ -564,8 +590,12 @@ fn execute(app: &Path, logs: &Path, steps: Vec<Step>) -> Vec<Done> {
                 .after
                 .iter()
                 .all(|d| status.get(*d) == Some(&true))
+                && !(serial_builds && pending[i].compiles && building.is_some())
             {
                 let s = pending.remove(i);
+                if s.compiles {
+                    building = Some(s.name);
+                }
                 let tx = tx.clone();
                 let app = app.to_path_buf();
                 let log = logs.join(log_name(s.name));
@@ -582,6 +612,9 @@ fn execute(app: &Path, logs: &Path, steps: Vec<Step>) -> Vec<Done> {
         }
         let Ok(d) = rx.recv() else { break };
         running -= 1;
+        if building == Some(d.name) {
+            building = None;
+        }
         let ok = !matches!(d.outcome, Outcome::Failed(_));
         status.insert(d.name, ok);
         let (tag, note) = match &d.outcome {
@@ -609,6 +642,92 @@ fn execute(app: &Path, logs: &Path, steps: Vec<Step>) -> Vec<Done> {
     results
 }
 
+/// `cargo offrails` is `cargo run`, which sets offrails-gen's own `CARGO_PKG_*`, `CARGO_MANIFEST_*`
+/// and crate name for this process. Some dependencies record those, so a cargo that inherits them
+/// rebuilds everything above such a crate, and a plain `cargo clippy` afterwards rebuilds it again.
+fn without_own_package_env(cmd: &mut Command) {
+    for (key, _) in std::env::vars_os() {
+        if key.to_str().is_some_and(is_package_env) {
+            cmd.env_remove(&key);
+        }
+    }
+}
+
+fn is_package_env(key: &str) -> bool {
+    key.starts_with("CARGO_PKG_")
+        || key.starts_with("CARGO_MANIFEST_")
+        || matches!(key, "CARGO_CRATE_NAME" | "CARGO_BIN_NAME")
+}
+
+/// A size systemd's `MemoryMax=` takes: `24G`, `800M`, `60%`.
+pub fn is_memory_size(s: &str) -> bool {
+    let digits = s.trim_end_matches(['K', 'M', 'G', 'T', '%']);
+    s.len() - digits.len() <= 1
+        && digits.bytes().all(|b| b.is_ascii_digit())
+        && digits.parse::<u64>().is_ok_and(|n| n > 0)
+}
+
+/// `--memory <size>`: runs this same command again in a systemd scope with that limit and no swap,
+/// so reaching it stops this run and not the terminal. `None` when the limit can't be set here
+/// (said on stderr): the caller goes on without one.
+pub fn under_memory_limit(size: &str) -> Option<Result<()>> {
+    let max = format!("MemoryMax={size}");
+    let scope = |program: &std::ffi::OsStr| {
+        let mut c = Command::new("systemd-run");
+        c.args(["--user", "--scope", "--quiet", "-p", &max])
+            .args(["-p", "MemorySwapMax=0", "-p", "OOMPolicy=kill", "--"])
+            .arg(program);
+        c
+    };
+    // The same scope around `true`: no systemd, no user session or an old one all show here.
+    let why = match scope("true".as_ref()).stdin(Stdio::null()).output() {
+        Ok(o) if o.status.success() => None,
+        Ok(o) => Some(String::from_utf8_lossy(&o.stderr).trim().to_owned()),
+        Err(e) => Some(format!("systemd-run: {e}")),
+    };
+    let me = match (why, std::env::current_exe()) {
+        (None, Ok(me)) => me,
+        (why, me) => {
+            let why = why.or_else(|| me.err().map(|e| e.to_string()));
+            eprintln!(
+                "verify: no memory limit, --memory needs systemd ({})",
+                why.unwrap_or_default()
+            );
+            return None;
+        }
+    };
+    println!("verify: at most {size} of memory, no swap");
+    let args = without_memory_flag(std::env::args_os().skip(1).collect());
+    Some(match scope(me.as_os_str()).args(args).status() {
+        Ok(st) if st.success() => Ok(()),
+        // It printed its own report; pass its exit status on.
+        Ok(st) => Err(match st.code() {
+            Some(code) => Fail {
+                code,
+                message: format!("verify failed (it ran with at most {size} of memory)"),
+            },
+            None => Fail::new(format!(
+                "verify was stopped ({st}), most likely because it reached {size} of memory: raise \
+                 --memory, add --serial-builds, or lower CARGO_BUILD_JOBS"
+            )),
+        }),
+        Err(e) => Err(Fail::new(format!("systemd-run: {e}"))),
+    })
+}
+
+fn without_memory_flag(args: Vec<std::ffi::OsString>) -> Vec<std::ffi::OsString> {
+    let mut out = Vec::new();
+    let mut it = args.into_iter();
+    while let Some(a) = it.next() {
+        if a == "--memory" {
+            it.next();
+        } else if !a.to_string_lossy().starts_with("--memory=") {
+            out.push(a);
+        }
+    }
+    out
+}
+
 fn run_step(app: &Path, log: &Path, s: &Step) -> Done {
     let started = Instant::now();
     let finish = |outcome: Outcome, note: String| Done {
@@ -630,6 +749,7 @@ fn run_step(app: &Path, log: &Path, s: &Step) -> Done {
         );
     };
     let mut cmd = Command::new(&s.program);
+    without_own_package_env(&mut cmd);
     cmd.args(&s.args)
         .current_dir(app)
         .stdin(Stdio::null())
@@ -695,6 +815,7 @@ fn rerun_failures_alone(app: &Path, logs: &Path, suites: &[Suite], done: &mut [D
             .collect::<Vec<_>>()
             .join(" | ");
         let mut cmd = Command::new("cargo");
+        without_own_package_env(&mut cmd);
         cmd.args([
             "nextest",
             "run",
@@ -1085,6 +1206,108 @@ mod tests {
     }
 
     #[test]
+    fn own_package_env_never_reaches_a_step() {
+        // `cargo test` sets CARGO_PKG_NAME and the rest for this process, as `cargo run` does.
+        assert!(std::env::vars().any(|(k, _)| is_package_env(&k)));
+        let mut cmd = Command::new("cargo");
+        without_own_package_env(&mut cmd);
+        for (k, _) in std::env::vars().filter(|(k, _)| is_package_env(k)) {
+            assert!(
+                cmd.get_envs().any(|(n, v)| n == k.as_str() && v.is_none()),
+                "{k} is still passed on"
+            );
+        }
+        for keep in ["CARGO_HOME", "CARGO_TARGET_DIR", "CARGO_BUILD_JOBS", "PATH"] {
+            assert!(!is_package_env(keep), "{keep} must stay");
+        }
+        if cfg!(unix) && util::have("sh") {
+            let dir =
+                std::env::temp_dir().join(format!("offrails-verify-e-{}", std::process::id()));
+            fs::create_dir_all(&dir).unwrap();
+            let step = Step::new("env", "sh", &["-c", "! env | grep '^CARGO_PKG_'"]);
+            let done = execute(&dir, &dir, vec![step], false);
+            assert!(matches!(done[0].outcome, Outcome::Passed));
+            let _ = fs::remove_dir_all(&dir);
+        }
+    }
+
+    #[test]
+    fn serial_builds_never_overlap_and_a_failed_one_blocks_nothing() {
+        if !cfg!(unix) || !util::have("sh") {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("offrails-verify-b-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        // Each fails if another build holds the lock directory; the first also fails on purpose.
+        let build = "mkdir lock || exit 3; sleep 0.1; rmdir lock";
+        let failing = format!("{build}; exit 4");
+        let steps = vec![
+            Step::new("one", "sh", &["-c", &failing]).compiles(),
+            Step::new("two", "sh", &["-c", build]).compiles(),
+            Step::new("three", "sh", &["-c", build]).compiles(),
+        ];
+        let done = execute(&dir, &dir, steps, true);
+        let by = |n: &str| done.iter().find(|d| d.name == n).unwrap();
+        assert!(
+            by("one").note.contains("exit status: 4"),
+            "{}",
+            by("one").note
+        );
+        assert!(matches!(by("two").outcome, Outcome::Passed));
+        assert!(matches!(by("three").outcome, Outcome::Passed));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn every_step_that_compiles_is_marked() {
+        let dir = std::env::temp_dir().join(format!("offrails-verify-c-{}", std::process::id()));
+        fs::create_dir_all(dir.join("docs")).unwrap();
+        fs::write(dir.join("docs").join("routes.md"), "").unwrap();
+        let opts = VerifyOptions {
+            full: true,
+            postgres: false,
+            test_threads: None,
+            serial_builds: true,
+        };
+        let (steps, _) = plan(&dir, &opts, &Err("no".into()), 4);
+        for s in &steps {
+            let builds = [
+                "clippy",
+                "build tests",
+                COVERAGE,
+                "no unwrap/expect",
+                "routes",
+            ]
+            .contains(&s.name);
+            assert_eq!(s.compiles, builds, "{}", s.name);
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn memory_sizes_and_the_rerun_arguments() {
+        for ok in ["24G", "800M", "60%", "1073741824"] {
+            assert!(is_memory_size(ok), "{ok}");
+        }
+        for bad in ["", "G", "0", "24GB", "-1G", "lots", "2.5G"] {
+            assert!(!is_memory_size(bad), "{bad}");
+        }
+        let args = [
+            "verify",
+            "--memory",
+            "24G",
+            "--full",
+            "--memory=8G",
+            "--app",
+            "x",
+        ];
+        assert_eq!(
+            without_memory_flag(args.iter().map(Into::into).collect()),
+            ["verify", "--full", "--app", "x"]
+        );
+    }
+
+    #[test]
     fn log_names_are_plain() {
         assert_eq!(
             log_name("tests (SQLite) + coverage"),
@@ -1121,7 +1344,7 @@ mod tests {
             Step::new("after broken", &cargo, &["--version"]).after(&["broken"]),
             Step::new("independent", &cargo, &["--version"]),
         ];
-        let done = execute(&dir, &dir, steps);
+        let done = execute(&dir, &dir, steps, false);
         let by = |n: &str| done.iter().find(|d| d.name == n).unwrap();
         assert!(matches!(by("broken").outcome, Outcome::Failed(_)));
         assert!(matches!(by("after broken").outcome, Outcome::Skipped(_)));
@@ -1170,7 +1393,7 @@ mod tests {
             .skip_on(SKIP_EXIT),
             Step::new("fails", "sh", &["-c", "exit 1"]).skip_on(SKIP_EXIT),
         ];
-        let done = execute(&dir, &dir, steps);
+        let done = execute(&dir, &dir, steps, false);
         let by = |n: &str| done.iter().find(|d| d.name == n).unwrap();
         assert!(
             matches!(&by("no browser").outcome, Outcome::Skipped(why) if why == "skip: no Chrome (set CHROME_PATH)")
