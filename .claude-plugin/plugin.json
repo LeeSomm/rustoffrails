@@ -1,7 +1,7 @@
 {
   "name": "offrails",
   "displayName": "Rust off Rails",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Ruby on Rails, rebuilt for agents: a Markdown framework plus skills and hooks that make Claude build full-stack Rust web apps (Axum, SeaORM, SQLite/Postgres, htmx, Svelte islands).",
   "author": {
     "name": "Daniel CJ"
